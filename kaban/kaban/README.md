@@ -25,7 +25,7 @@ Unzip the download first. You now have a folder called `kaban`.
    **Singapore** region, and save the database password in a password manager.
 2. Open **SQL Editor > New query**. Open `supabase/migrations/0001_init.sql` in Notepad or TextEdit,
    copy all of it, paste, and click **Run**. You should see "Success". Then do the same with
-   `0002_planning.sql`. Run each only once.
+   `0002_planning.sql` and `0003_cards.sql`, in that order. Run each only once.
 3. Find two values and keep the tab open:
    - **Project URL** (the **Connect** button at the top, or **Project Settings > Data API**)
    - **Publishable** key, or **anon public** key (**Project Settings > API Keys**)
@@ -68,34 +68,44 @@ Unzip the download first. You now have a folder called `kaban`.
 - Savings rate = (income - expenses) / income.
 - Money is stored as whole centavos.
 
-## Updating from Phase 1 to Phase 2
-Do the database step first. Your existing records are not changed.
-1. Supabase: **SQL Editor > New query**, paste all of `supabase/migrations/0002_planning.sql`, click **Run** (once).
+## Updating an existing install
+Run the newest database script **first**, then upload the code. Existing records are not changed.
+1. Supabase: **SQL Editor > New query**, paste all of `supabase/migrations/0003_cards.sql`, click **Run** (once).
 2. GitHub: open the folder that contains `package.json`, choose **Add file > Upload files**, drag in everything
    *inside* the unzipped `kaban` folder, then click **Commit changes**.
 3. Vercel redeploys by itself. When it shows **Ready**, close Kaban on your iPhone and open it again (twice if needed).
 
-(New install: run `0001_init.sql`, then `0002_planning.sql`.)
+(New install: run `0001`, `0002`, then `0003`.)
+
+## Credit cards and loans
+- Add cards under **More > Credit cards**. Never enter a card number or CVV.
+- The amount you owe when adding a card should match your latest balance. If you list an installment you are
+  already paying, its unpaid months must be included in that amount.
+- A purchase is an expense the day you buy. A payment is a transfer to the card, not a second expense.
+- Statement amount = owed on the statement day, minus installment months not billed yet.
+  It is due on the next due day. Banks move dates around weekends and add fees or interest, so check your real
+  statement and use **Reconcile** (edit the card) or record the fee as an expense on the card.
+- **Refunds:** delete or edit the original purchase. Recording a refund as income would inflate your income.
+- Loans are accounts of type **Loan**. Pay them with a transfer; record interest as an expense.
 
 ## Planning figures
 - **Goals and sinking funds** earmark money you already have. They never add to your assets.
 - **Available to Spend** = cash and bank − money set aside − bills still due this month (including overdue)
-  − investment transfers still due − planned contributions not yet made this month.
+  − investment transfers still due − planned contributions not yet made this month
+  − card balances (except installment months not billed yet). Loan payments due this month count as bills.
   Budgets are limits and are not subtracted.
 - A fund's **needed per month** = amount left / whole months to the target month (at least 1).
 - **Rollover** carries unused budget forward, not overspending. Weeks start on Monday.
 - **Recurring** items wait under **Upcoming** until you tap Record or Mark paid. There are no push notifications.
 
-## What is in this version (Phases 1 and 2)
-Sign-in, accounts, reconcile, expense / income / transfer, calculator, categories, search, history,
-monthly and weekly budgets with alerts and rollover, savings goals, sinking funds, forecasts,
-recurring transactions and bills, Available to Spend, dark mode, installable app.
+## What is in this version (Phases 1 to 3)
+Sign-in, accounts, transactions, categories, budgets, goals, sinking funds, recurring bills,
+Available to Spend, credit cards, statements and due dates, installments, loans, dark mode, installable app.
 
 **Not built yet**
-- Phase 3: credit cards, installments, loans. Until then net worth and Available to Spend ignore what you owe.
 - Phase 4: reports and charts, CSV / Excel import and export, backup and restore, PDF
 - Phase 5: household sharing, offline entry and sync, more insights
-- Also later: split transactions, receipt photos, weekly history view, account deletion
+- Also later: split transactions, receipt photos, weekly history view, account deletion, push notifications
 
 **Good to know**
 - Saving needs an internet connection for now.

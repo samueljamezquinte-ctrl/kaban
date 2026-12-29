@@ -16,7 +16,7 @@ const base = (): Data => ({
     { id: 'p', parent_id: null, kind: 'expense', name: 'P', sort_order: 0 },
     { id: 'c', parent_id: 'p', kind: 'expense', name: 'C', sort_order: 0 },
   ],
-  transactions: [], funds: [], fund_entries: [], budgets: [], recurring: [],
+  transactions: [], funds: [], fund_entries: [], budgets: [], recurring: [], installments: [],
 })
 const fund = { id: 'f', kind: 'sinking' as const, name: 'F', target_amount: 50_000, target_date: null, monthly_contribution: 0, account_id: 'a', status: 'active' as const }
 const rec: Recurring = { id: '11111111-2222-4333-8444-555555555555', type: 'expense', amount: 3_000, account_id: 'a', to_account_id: null,
@@ -108,6 +108,6 @@ describe('recurring and Available to Spend', () => {
     d.funds = [{ ...fund, monthly_contribution: 7_000 }]
     d.fund_entries = [{ id: '1', fund_id: 'f', amount: 20_000, date: '2026-11-01', note: '' }]
     d.recurring = [rec, { ...rec, type: 'transfer', to_account_id: 'i', amount: 1_000 }]
-    expect(availableToSpend(d, '2026-12-15')).toEqual({ cash: 100_000, setAside: 20_000, bills: 3_000, investing: 1_000, planned: 7_000, available: 69_000 })
+    expect(availableToSpend(d, '2026-12-15')).toEqual({ cash: 100_000, setAside: 20_000, bills: 3_000, investing: 1_000, planned: 7_000, cards: 0, available: 69_000 })
   })
 })

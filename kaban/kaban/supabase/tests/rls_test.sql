@@ -68,3 +68,20 @@ select expect_fail($q$ insert into fund_entries (household_id, fund_id, amount, 
 set test.uid = '00000000-0000-0000-0000-00000000000a';
 delete from funds;
 select expect((select count(*) from fund_entries) = 0 and (select count(*) from transactions where type = 'transfer' and fund_id is null) = 1, 'deleting a fund keeps the transfer');
+
+-- Phase 3
+reset role; set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000a';
+select expect_fail($q$ insert into accounts (household_id, name, type) select household_id, 'bad', 'credit' from ids where user_id = auth.uid() $q$, 'a card needs statement and due days');
+insert into accounts (id, household_id, name, type, statement_day, due_day, tracked_since)
+  select '10000000-0000-0000-0000-000000000003', household_id, 'Card', 'credit', 15, 5, '2026-12-01' from ids where user_id = auth.uid();
+insert into transactions (id, household_id, type, amount, date, account_id)
+  select '20000000-0000-0000-0000-000000000009', household_id, 'expense', 900, '2026-12-01', '10000000-0000-0000-0000-000000000003' from ids where user_id = auth.uid();
+insert into installments (household_id, card_id, transaction_id, total, months, start_date)
+  select household_id, '10000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000009', 900, 3, '2026-12-01' from ids where user_id = auth.uid();
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+select expect((select count(*) from installments) = 0, 'other user sees no installments');
+select expect_fail($q$ insert into installments (household_id, card_id, total, months, start_date)
+  select household_id, '10000000-0000-0000-0000-000000000003', 1, 3, '2026-12-01' from ids where user_id = auth.uid() $q$, 'cannot attach to another household''s card');
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+delete from transactions where id = '20000000-0000-0000-0000-000000000009';
+select expect((select count(*) from installments) = 0, 'deleting the purchase removes its installment plan');

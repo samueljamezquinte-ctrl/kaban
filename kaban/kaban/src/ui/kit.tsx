@@ -60,8 +60,9 @@ export function TxRow({ tx, data, onClick, perspective }:
   const account = data.accounts.find((a) => a.id === tx.account_id)?.name ?? '?'
   const to = data.accounts.find((a) => a.id === tx.to_account_id)?.name
   const cat = data.categories.find((c) => c.id === tx.category_id)?.name
+  const toType = data.accounts.find((a) => a.id === tx.to_account_id)?.type
   const title = tx.merchant || tx.description ||
-    (tx.type === 'transfer' ? 'Transfer' : tx.type === 'adjustment' ? 'Balance adjustment' : cat ?? 'Uncategorized')
+    (tx.type === 'transfer' ? (toType === 'credit' ? 'Card payment' : toType === 'loan' ? 'Loan payment' : 'Transfer') : tx.type === 'adjustment' ? 'Balance adjustment' : cat ?? 'Uncategorized')
   const sub = tx.type === 'transfer' ? `${account} → ${to}` :
     [tx.type === 'adjustment' ? null : cat ?? 'Uncategorized', account].filter(Boolean).join(' · ')
   const Icon = { expense: ArrowUpRight, income: ArrowDownLeft, transfer: ArrowLeftRight, adjustment: Scale }[tx.type]

@@ -6,14 +6,16 @@
  * - Rollover carries unused money forward. Overspending is not carried.
  * - Available to Spend = cash and bank balances
  *                        − money set aside in funds held in those accounts
- *                        − repeating expenses still due this month (and overdue)
+ *                        − repeating expenses and loan payments still due this month (and overdue)
  *                        − repeating transfers out to investments still due this month
+ *                        − card balances, except installment months not billed yet
  *                        − planned fund contributions not yet made this month
  *   Budgets are spending limits and are not subtracted.
  */
 import type { Budget, Data, Fund, Recurring, Transaction } from './types'
 import { addDays, daysInMonth, monthOf, monthsBetween, nextDate, shiftMonth } from './dates'
 import { LIQUID_TYPES, totals } from './finance'
+import { cardDebtToPay } from './cards'
 
 // ---------- Funds ----------
 
@@ -170,13 +172,16 @@ export function availableToSpend(data: Data, today: string) {
   const cash = totals(data.accounts, data.transactions).cash
   const funds = data.funds.filter((f) => f.status !== 'archived' && counts(f))
   const setAside = funds.reduce((s, f) => s + Math.max(0, fundBalance(data, f.id)), 0)
+  const typeOf = new Map(data.accounts.map((x) => [x.id, x.type]))
   // A repeating expense paid out of a fund is already covered by the money set aside.
-  const bills = due.filter((r) => r.type === 'expense' && liquid.has(r.account_id) && !r.fund_id).reduce((s, r) => s + r.amount, 0)
-  const investing = due.filter((r) => r.type === 'transfer' && liquid.has(r.account_id) && !liquid.has(r.to_account_id!) && !r.fund_id)
+  const bills = due.filter((r) => liquid.has(r.account_id) && !r.fund_id &&
+    (r.type === 'expense' || (r.type === 'transfer' && typeOf.get(r.to_account_id!) === 'loan'))).reduce((s, r) => s + r.amount, 0)
+  const investing = due.filter((r) => r.type === 'transfer' && liquid.has(r.account_id) && typeOf.get(r.to_account_id!) === 'investment' && !r.fund_id)
     .reduce((s, r) => s + r.amount, 0)
+  const cards = cardDebtToPay(data, today)
   const planned = funds.filter((f) => f.status === 'active').reduce((s, f) => {
     const still = f.monthly_contribution - contributedIn(data, f.id, month)
     return s + Math.max(0, Math.min(still, f.target_amount - fundBalance(data, f.id)))
   }, 0)
-  return { cash, setAside, bills, investing, planned, available: cash - setAside - bills - investing - planned }
+  return { cash, setAside, bills, investing, planned, cards, available: cash - setAside - bills - investing - planned - cards }
 }

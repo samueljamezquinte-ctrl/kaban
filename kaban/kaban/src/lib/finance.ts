@@ -5,12 +5,15 @@
  *    automatically reverse their old effect.
  * 2. Transfers are never income or expense.
  * 3. Adjustments (from reconciling) change a balance but are not income or expense.
- * 4. Net worth = assets − liabilities. (Cards and loans arrive in Phase 3.)
+ * 4. Net worth = assets − liabilities. Cards and loans hold a negative balance: what you owe.
+ *    Paying them is a transfer, so it is never a second expense.
  */
 import type { Account, Category, Transaction } from './types'
 import { MAX_CENTAVOS } from './money'
 
 export const LIQUID_TYPES = ['savings', 'checking', 'digital', 'ewallet', 'cash']
+
+export const isDebt = (a: { type: string }) => a.type === 'credit' || a.type === 'loan'
 
 export function balances(accounts: Account[], txs: Transaction[]): Map<string, number> {
   const result = new Map(accounts.map((a) => [a.id, a.opening_balance]))
@@ -27,15 +30,20 @@ export function balances(accounts: Account[], txs: Transaction[]): Map<string, n
 
 export function totals(accounts: Account[], txs: Transaction[]) {
   const bal = balances(accounts, txs)
-  let cash = 0, investments = 0, other = 0
+  let cash = 0, investments = 0, other = 0, cards = 0, loans = 0
   for (const a of accounts) {
     const v = bal.get(a.id) ?? 0
-    if (LIQUID_TYPES.includes(a.type)) cash += v
+    if (isDebt(a)) {
+      if (v > 0) other += v // overpaid: the bank owes you
+      else if (a.type === 'credit') cards -= v
+      else loans -= v
+    } else if (LIQUID_TYPES.includes(a.type)) cash += v
     else if (a.type === 'investment') investments += v
     else other += v
   }
   const assets = cash + investments + other
-  return { cash, investments, other, assets, liabilities: 0, netWorth: assets }
+  const liabilities = cards + loans
+  return { cash, investments, other, assets, cards, loans, liabilities, netWorth: assets - liabilities }
 }
 
 export function monthSummary(txs: Transaction[], month: string) {

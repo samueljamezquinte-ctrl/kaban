@@ -2,7 +2,7 @@ import type { Data } from '../lib/types'
 import type { Store } from './store'
 import { sampleData } from './sample'
 
-const KEY = 'kaban-sample-data-v2'
+const KEY = 'kaban-sample-data-v3'
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
   return list.some((x) => x.id === item.id)
@@ -27,7 +27,10 @@ export function demoStore(): Store & { reset(): void } {
     load: async () => structuredClone(data),
     saveAccount: (a) => change({ accounts: upsert(data.accounts, a) }),
     saveTransaction: (t) => change({ transactions: upsert(data.transactions, t) }),
-    deleteTransaction: (id) => change({ transactions: data.transactions.filter((t) => t.id !== id) }),
+    deleteTransaction: (id) => change({
+      transactions: data.transactions.filter((t) => t.id !== id),
+      installments: data.installments.filter((i) => i.transaction_id !== id),
+    }),
     saveCategories: (cs) => change({ categories: cs.reduce(upsert, data.categories) }),
     deleteCategory: (id) => {
       const gone = new Set(data.categories.filter((c) => c.id === id || c.parent_id === id).map((c) => c.id))

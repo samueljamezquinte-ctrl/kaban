@@ -4,7 +4,7 @@ import type { Data, Frequency, Transaction, TxType } from '../lib/types'
 import { evaluateAmount, formatPeso, toInput } from '../lib/money'
 import { manilaNow, nextDate } from '../lib/dates'
 import { fundBalance } from '../lib/planning'
-import { validateTransaction } from '../lib/finance'
+import { isDebt, validateTransaction } from '../lib/finance'
 import { ConfirmButton, Sheet } from './kit'
 
 const METHODS = ['Cash', 'Debit card', 'Bank transfer', 'QR Ph', 'E-wallet', 'Check', 'Other']
@@ -12,22 +12,26 @@ const METHODS = ['Cash', 'Debit card', 'Bank transfer', 'QR Ph', 'E-wallet', 'Ch
 interface Props {
   data: Data
   initial: Transaction | null
+  preset?: Partial<Transaction>
+  onPlan: (t: Transaction, months: number) => Promise<void>
   onSave: (t: Transaction) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onRepeat: (t: Transaction, frequency: Frequency) => Promise<void>
   onClose: () => void
 }
 
-export function TransactionForm({ data, initial, onSave, onDelete, onRepeat, onClose }: Props) {
+export function TransactionForm({ data, initial, preset, onPlan, onSave, onDelete, onRepeat, onClose }: Props) {
   const open = data.accounts.filter((a) => !a.archived)
   const [id, setId] = useState(() => initial?.id ?? crypto.randomUUID())
   const [isEdit, setIsEdit] = useState(!!initial)
   const [t, setT] = useState<Omit<Transaction, 'id' | 'amount'>>(() => initial ?? {
-    type: 'expense', ...manilaNow(), account_id: open[0]?.id ?? '', to_account_id: null,
+    type: 'expense', ...manilaNow(), account_id: (open.find((a) => !isDebt(a)) ?? open[0])?.id ?? '', to_account_id: null,
     category_id: null, merchant: '', payment_method: '', description: '', notes: '', tags: [], fund_id: null, fund_withdraw: false,
+    ...preset,
   })
+  const [months, setMonths] = useState(() => data.installments.find((i) => i.transaction_id === initial?.id)?.months ?? 0)
   const [repeat, setRepeat] = useState<Frequency | ''>('')
-  const [amount, setAmount] = useState(initial ? toInput(initial.amount) : '')
+  const [amount, setAmount] = useState(initial ? toInput(initial.amount) : preset?.amount ? toInput(preset.amount) : '')
   const [tags, setTags] = useState(initial?.tags.join(', ') ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -66,6 +70,7 @@ export function TransactionForm({ data, initial, onSave, onDelete, onRepeat, onC
     }
     run(async () => {
       await onSave(tx)
+      await onPlan(tx, tx.type === 'expense' && data.accounts.find((a) => a.id === tx.account_id)?.type === 'credit' ? months : 0)
       if (repeat && !isEdit) await onRepeat(tx, repeat)
     })
   }
@@ -104,7 +109,7 @@ export function TransactionForm({ data, initial, onSave, onDelete, onRepeat, onC
         </div>
 
         <div className={t.type === 'transfer' ? 'grid grid-cols-2 gap-3' : ''}>
-          <label className="block"><span className="label">{t.type === 'transfer' ? 'From' : 'Account'}</span>
+          <label className="block"><span className="label">{t.type === 'transfer' ? 'From' : 'Account or card'}</span>
             <select className="field" value={t.account_id} onChange={(e) => set({ account_id: e.target.value })}>
               {choices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
@@ -118,6 +123,16 @@ export function TransactionForm({ data, initial, onSave, onDelete, onRepeat, onC
             </label>
           )}
         </div>
+
+        {t.type === 'expense' && data.accounts.find((a) => a.id === t.account_id)?.type === 'credit' && (
+          <label className="block"><span className="label">Pay in installments</span>
+            <select className="field" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+              <option value={0}>No, pay in full</option>
+              {[...new Set([3, 6, 9, 12, 18, 24, 36, months])].filter(Boolean).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} months</option>)}
+            </select>
+            {months > 0 && value !== null && value > 0 && <span className="text-sm text-muted">About {formatPeso(Math.floor(value / months))} a month. If there is interest, enter the total you will pay.</span>}
+          </label>
+        )}
 
         {(t.type === 'expense' || t.type === 'income') && (
           <div className="grid grid-cols-2 gap-3">

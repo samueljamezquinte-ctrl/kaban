@@ -4,6 +4,7 @@ import type { Data, Transaction } from '../lib/types'
 import { monthSummary, spendingByParent, totals } from '../lib/finance'
 import { manilaNow, monthLabel, shiftMonth } from '../lib/dates'
 import { formatPeso } from '../lib/money'
+import { cardSummary } from '../lib/cards'
 import { alertLevel, availableToSpend, budgetLine, fundBalance, investmentContributions, savingsContributions } from '../lib/planning'
 import { Bar, Money, MonthSwitcher, Sheet, TxRow } from '../ui/kit'
 
@@ -38,6 +39,11 @@ export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivit
   const funds = data.funds.filter((f) => f.status !== 'archived')
 
   const insights: string[] = []
+  for (const card of data.accounts.filter((a) => a.type === 'credit' && !a.archived)) {
+    const c = cardSummary(data, card, today)
+    if (c.state === 'overdue') insights.push(`${card.name} has a payment past its due date.`)
+    else if (c.state === 'due' && c.daysLeft <= 7) insights.push(`${card.name} payment is due ${c.daysLeft === 0 ? 'today' : `in ${c.daysLeft} day${c.daysLeft === 1 ? '' : 's'}`}.`)
+  }
   for (const { c, l } of budgets) {
     if (alertLevel(l, thresholds) !== null) insights.push(`${c.name} has used ${l.percent}% of its budget.`)
   }
@@ -69,21 +75,21 @@ export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivit
           <span><span className="block opacity-80">Set aside</span><Money value={spend.setAside} className="font-semibold" /></span>
           <span><span className="block opacity-80">Investments</span><Money value={t.investments} className="font-semibold" /></span>
           <span><span className="block opacity-80">Total assets</span><Money value={t.assets} className="font-semibold" /></span>
-          <span><span className="block opacity-80">Liabilities</span><Money value={t.liabilities} className="font-semibold" /></span>
+          <span><span className="block opacity-80">Card balances</span><Money value={t.cards} className="font-semibold" /></span>
+          <span><span className="block opacity-80">Loans</span><Money value={t.loans} className="font-semibold" /></span>
           <span><span className="block opacity-80">Net worth</span><Money value={t.netWorth} className="font-semibold" /></span>
         </button>
-        <span className="mt-3 block text-xs opacity-80">Credit cards and loans aren't tracked yet, so they are not subtracted.</span>
       </div>
       {explain && (
         <Sheet title="Available to Spend" onClose={() => setExplain(false)}>
           <div className="card space-y-2">
             {([['Cash and bank balances', spend.cash], ['Set aside in goals and funds', -spend.setAside], ['Bills still due this month', -spend.bills],
-              ['Investment transfers still due', -spend.investing], ['Planned contributions not yet made', -spend.planned]] as const).map(([label, v]) => (
+              ['Investment transfers still due', -spend.investing], ['Planned contributions not yet made', -spend.planned], ['Card balances to pay', -spend.cards]] as const).map(([label, v]) => (
               <p key={label} className="flex justify-between gap-2"><span>{label}</span><Money value={v} /></p>
             ))}
             <p className="flex justify-between gap-2 border-t border-line pt-2 font-semibold"><span>Available to Spend</span><Money value={spend.available} /></p>
           </div>
-          <p className="mt-3 text-sm text-muted">Budgets are limits, so they aren't subtracted. Credit card bills aren't included yet.</p>
+          <p className="mt-3 text-sm text-muted">Budgets are limits, so they aren't subtracted. Installment months not billed yet are not subtracted.</p>
         </Sheet>
       )}
 

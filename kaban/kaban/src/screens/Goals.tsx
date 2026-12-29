@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import type { Data, Fund, FundEntry } from '../lib/types'
 import type { Store } from '../data/store'
 import { completionMonth, fundBalance, requiredMonthly } from '../lib/planning'
+import { isDebt } from '../lib/finance'
 import { evaluateAmount, toInput } from '../lib/money'
 import { formatDate, manilaNow, monthLabel } from '../lib/dates'
 import { Bar, ConfirmButton, Money, Sheet, useSave } from '../ui/kit'
@@ -66,7 +67,7 @@ export function Goals({ data, store, write }: Props) {
 function FundForm({ data, kind, initial, store, write, onClose }: Props & { kind: Fund['kind']; initial: Fund | null; onClose: () => void }) {
   const [f, setF] = useState<Fund>(() => initial ?? {
     id: crypto.randomUUID(), kind, name: '', target_amount: 0, target_date: null, monthly_contribution: 0,
-    account_id: data.accounts.find((a) => !a.archived)?.id ?? null, status: 'active',
+    account_id: data.accounts.find((a) => !a.archived && !isDebt(a))?.id ?? null, status: 'active',
   })
   const [target, setTarget] = useState(initial ? toInput(initial.target_amount) : '')
   const [monthly, setMonthly] = useState(initial ? toInput(initial.monthly_contribution) : '')
@@ -106,7 +107,7 @@ function FundForm({ data, kind, initial, store, write, onClose }: Props & { kind
         <label className="block"><span className="label">Where the money is kept</span>
           <select className="field" value={f.account_id ?? ''} onChange={(e) => setF({ ...f, account_id: e.target.value || null })}>
             <option value="">Not assigned</option>
-            {data.accounts.filter((a) => !a.archived || a.id === f.account_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {data.accounts.filter((a) => (!a.archived && !isDebt(a)) || a.id === f.account_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select></label>
         {!initial && <label className="block"><span className="label">Already set aside (₱)</span>
           <input className="field" inputMode="decimal" placeholder="0.00" value={start} onChange={(e) => setStart(e.target.value)} /></label>}
@@ -166,7 +167,7 @@ function FundDetail({ data, fund, store, write, onEdit, onClose }: Props & { fun
             <label className="block"><span className="label">Also move money between accounts?</span>
               <select className="field" value={source} onChange={(e) => setSource(e.target.value)}>
                 <option value="">No, just earmark it</option>
-                {data.accounts.filter((a) => !a.archived && a.id !== fund.account_id).map((a) => <option key={a.id} value={a.id}>Yes, with {a.name}</option>)}
+                {data.accounts.filter((a) => !a.archived && !isDebt(a) && a.id !== fund.account_id).map((a) => <option key={a.id} value={a.id}>Yes, with {a.name}</option>)}
               </select></label>
             <div className="grid grid-cols-2 gap-2">
               <button className="btn-primary" disabled={busy} onClick={() => move(false)}>Add money</button>

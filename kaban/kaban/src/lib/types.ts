@@ -1,4 +1,4 @@
-export type AccountType = 'savings' | 'checking' | 'digital' | 'ewallet' | 'cash' | 'investment' | 'other'
+export type AccountType = 'savings' | 'checking' | 'digital' | 'ewallet' | 'cash' | 'investment' | 'other' | 'credit' | 'loan'
 export type TxType = 'expense' | 'income' | 'transfer' | 'adjustment'
 
 export interface Account {
@@ -10,6 +10,23 @@ export interface Account {
   owner_label: string
   color: string
   archived: boolean
+  // Credit cards only
+  credit_limit?: number | null
+  statement_day?: number | null
+  due_day?: number | null
+  min_percent?: number | null // whole percent
+  min_amount?: number | null // centavos
+  tracked_since?: string | null // when the card was added to Kaban
+}
+
+export interface Installment {
+  id: string
+  card_id: string
+  transaction_id: string | null // the recorded purchase, if any
+  name: string
+  total: number
+  months: number
+  start_date: string
 }
 
 export interface Category {
@@ -86,4 +103,5 @@ export interface Data {
   fund_entries: FundEntry[]
   budgets: Budget[]
   recurring: Recurring[]
+  installments: Installment[]
 }

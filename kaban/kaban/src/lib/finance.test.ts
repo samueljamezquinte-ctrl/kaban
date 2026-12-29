@@ -37,7 +37,7 @@ describe('balances and reports', () => {
   })
   it('net worth adds cash, investments and other assets', () => {
     const all = [...accounts, acct('i', 2_000_000, 'investment'), acct('o', 1, 'other')]
-    expect(totals(all, [])).toMatchObject({ cash: 1_500_000, investments: 2_000_000, other: 1, netWorth: 3_500_001 })
+    expect(totals(all, [])).toMatchObject({ cash: 1_500_000, investments: 2_000_000, other: 1, liabilities: 0, netWorth: 3_500_001 })
   })
   it('rolls child categories up into parents', () => {
     const cats: Category[] = [

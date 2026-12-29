@@ -64,9 +64,11 @@ export function sampleData(): Data {
     fund_id: null, fund_withdraw: false, merchant, frequency: 'monthly', next_date: `${nextMonth}-${day}`,
     anchor_day: Number(day), active: true,
   })
+  const card: Account = { ...acct('Sample card', 'BDO', 'credit', -850000, '#4b5157'), credit_limit: 10000000,
+    statement_day: 20, due_day: 10, min_percent: 3, min_amount: 50000, tracked_since: `${shiftMonth(thisMonth, -1)}-01` }
   return {
-    accounts: [payroll, wallet, cash, fund], categories, transactions,
-    funds: [emergency, insurance], fund_entries: [entry(emergency, 3000000), entry(insurance, 800000)],
+    accounts: [payroll, wallet, cash, fund, card], categories, transactions,
+    installments: [], funds: [emergency, insurance], fund_entries: [entry(emergency, 3000000), entry(insurance, 800000)],
     budgets: [budget('Household', 2500000), budget('Lifestyle', 600000), budget('Transportation', 300000)],
     recurring: [repeat('Landlord', 'Rent', 1500000, '02'), repeat('Internet provider', 'Internet', 169900, '10')],
   }

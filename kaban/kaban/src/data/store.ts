@@ -1,6 +1,6 @@
-import type { Account, Budget, Category, Data, Fund, FundEntry, Recurring, Transaction } from '../lib/types'
+import type { Account, Budget, Category, Data, Fund, FundEntry, Installment, Recurring, Transaction } from '../lib/types'
 
-export interface PlanRows { funds: Fund; fund_entries: FundEntry; budgets: Budget; recurring: Recurring }
+export interface PlanRows { funds: Fund; fund_entries: FundEntry; budgets: Budget; recurring: Recurring; installments: Installment }
 
 export interface Store {
   put<K extends keyof PlanRows>(table: K, rows: PlanRows[K][]): Promise<void>
