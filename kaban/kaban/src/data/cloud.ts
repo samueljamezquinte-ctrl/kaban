@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Account, Budget, Category, Fund, FundEntry, Installment, Recurring, Transaction } from '../lib/types'
-import type { Store } from './store'
+import { pick, type Store } from './store'
 
 /** Reads every row. Supabase returns at most ~1,000 per request, so keep asking. */
 export async function fetchAll<T>(db: SupabaseClient, table: string): Promise<T[]> {
@@ -32,7 +32,9 @@ export function cloudStore(db: SupabaseClient): Store {
   }
   const put = async (table: string, rows: object[]) => {
     const household_id = await household()
-    ok(await db.from(table).upsert(rows.map((r) => ({ ...r, household_id }))))
+    for (let i = 0; i < rows.length; i += 500) {
+      ok(await db.from(table).upsert(rows.slice(i, i + 500).map((r) => ({ ...r, household_id }))))
+    }
   }
 
   return {
@@ -50,14 +52,11 @@ export function cloudStore(db: SupabaseClient): Store {
       // Database sends times as HH:MM:SS
       return { funds, fund_entries, budgets, recurring, installments, accounts, categories, transactions: transactions.map((t) => ({ ...t, time: t.time.slice(0, 5) })) }
     },
-    saveAccount: ({ id, name, institution, type, opening_balance, owner_label, color, archived, credit_limit, statement_day, due_day, min_percent, min_amount, tracked_since }) =>
-      put('accounts', [{ id, name, institution, type, opening_balance, owner_label, color, archived, credit_limit, statement_day, due_day, min_percent, min_amount, tracked_since }]),
-    saveTransaction: ({ id, type, amount, date, time, account_id, to_account_id, category_id, merchant, payment_method, description, notes, tags, fund_id, fund_withdraw }) =>
-      put('transactions', [{ id, type, amount, date, time, account_id, to_account_id, category_id, merchant, payment_method, description, notes, tags, fund_id, fund_withdraw }]),
-    put: (table, rows) => put(table, rows),
+    saveAccount: (a) => put('accounts', [pick('accounts', a)]),
+    saveTransaction: (t) => put('transactions', [pick('transactions', t)]),
+    saveCategories: (cs) => put('categories', cs.map((c) => pick('categories', c))),
+    put: (table, rows) => put(table, rows.map((r) => pick(table, r))),
     async remove(table, id) { ok(await db.from(table).delete().eq('id', id)) },
-    saveCategories: (cs) =>
-      put('categories', cs.map(({ id, parent_id, kind, name, sort_order }) => ({ id, parent_id, kind, name, sort_order }))),
     async deleteTransaction(id) { ok(await db.from('transactions').delete().eq('id', id)) },
     async deleteCategory(id) { ok(await db.from('categories').delete().eq('id', id)) },
   }

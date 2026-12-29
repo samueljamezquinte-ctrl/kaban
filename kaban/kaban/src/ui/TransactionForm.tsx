@@ -95,7 +95,7 @@ export function TransactionForm({ data, initial, preset, onPlan, onSave, onDelet
         )}
         <div>
           <label className="label" htmlFor="amount">Amount (₱)</label>
-          <input id="amount" className="field !min-h-16 text-center !text-3xl font-semibold" inputMode="decimal"
+          <input id="amount" className="field !h-16 text-center !text-3xl font-semibold" inputMode="decimal"
             autoComplete="off" autoFocus={!isEdit} placeholder="0.00" value={amount}
             onChange={(e) => { setAmount(e.target.value); setError('') }} />
           <div className="mt-2 grid grid-cols-5 gap-2">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient, type Session } from '@supabase/supabase-js'
 import { Home as HomeIcon, ListOrdered, Menu, Plus, Target, Wallet } from 'lucide-react'
 import type { Account, Data, Transaction } from './lib/types'
@@ -21,6 +21,10 @@ import { RecurringList } from './screens/RecurringList'
 import { Upcoming } from './ui/Upcoming'
 import { advance } from './lib/planning'
 import { Cards } from './screens/Cards'
+
+// Charts and file tools are large, so they load only when opened.
+const Reports = lazy(() => import('./screens/Reports'))
+const ImportExport = lazy(() => import('./screens/ImportExport'))
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -81,7 +85,7 @@ export default function App() {
   )
 }
 
-type Tab = 'home' | 'activity' | 'accounts' | 'goals' | 'more' | 'categories' | 'budgets' | 'recurring' | 'cards'
+type Tab = 'home' | 'activity' | 'accounts' | 'goals' | 'more' | 'categories' | 'budgets' | 'recurring' | 'cards' | 'reports' | 'files'
 interface MainProps {
   store: Store; theme: Theme; setTheme: (t: Theme) => void
   email: string | null; onExit: () => void; onReset?: () => void
@@ -159,6 +163,10 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
           upcoming={<Upcoming data={data} store={store} write={write} onPay={pay} />} />}
         {tab === 'cards' && <Cards data={data} store={store} write={write} onPay={pay} onHistory={history} onBack={() => setTab('more')}
           onEdit={(account) => setAcctForm({ account, newType: 'credit' })} />}
+        <Suspense fallback={<p className="p-8 text-center text-muted">Loading…</p>}>
+          {tab === 'reports' && <Reports data={data} onBack={() => setTab('more')} />}
+          {tab === 'files' && <ImportExport data={data} store={store} write={write} sample={email === null} onBack={() => setTab('more')} />}
+        </Suspense>
         {tab === 'goals' && <Goals data={data} store={store} write={write} />}
         {tab === 'budgets' && <Budgets data={data} store={store} write={write} thresholds={thresholds} setThresholds={setThresholds} onBack={() => setTab('more')} />}
         {tab === 'recurring' && <RecurringList data={data} store={store} write={write} onBack={() => setTab('more')} />}
@@ -166,7 +174,7 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
         {tab === 'accounts' && <Accounts data={data} onEdit={(account) => setAcctForm({ account })}
           onHistory={history} />}
         {tab === 'more' && <More theme={theme} setTheme={setTheme} hidden={hidden} toggleHidden={() => setHidden(!hidden)}
-          openCategories={() => setTab('categories')} openBudgets={() => setTab('budgets')} openCards={() => setTab('cards')} openRecurring={() => setTab('recurring')} email={email} onExit={onExit}
+          openCategories={() => setTab('categories')} openBudgets={() => setTab('budgets')} openCards={() => setTab('cards')} openReports={() => setTab('reports')} openFiles={() => setTab('files')} openRecurring={() => setTab('recurring')} email={email} onExit={onExit}
           onReset={onReset && (() => { onReset(); reload(); setTab('home') })} />}
         {tab === 'categories' && <Categories data={data} onBack={() => setTab('more')}
           onSave={(c) => write(() => store.saveCategories(c))} onDelete={(id) => write(() => store.deleteCategory(id))} />}
@@ -180,7 +188,7 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto grid max-w-md grid-cols-5">
           {nav.map(([id, label, Icon]) => {
-            const on = tab === id || (id === 'more' && ['categories', 'budgets', 'recurring', 'cards'].includes(tab))
+            const on = tab === id || (id === 'more' && ['categories', 'budgets', 'recurring', 'cards', 'reports', 'files'].includes(tab))
             return (
               <button key={id} onClick={() => { if (id === 'activity') setFilters(NO_FILTERS); setTab(id) }} aria-current={on ? 'page' : undefined}
                 className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${on ? 'font-semibold text-accent' : 'text-muted'}`}>

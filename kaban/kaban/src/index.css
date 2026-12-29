@@ -25,3 +25,36 @@ input, select, textarea { font-size: 16px; }
 @utility btn { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-card px-4 font-medium disabled:opacity-50; }
 @utility icon-btn { @apply inline-flex size-11 shrink-0 items-center justify-center rounded-full disabled:opacity-25; }
 .btn-primary { @apply btn border-accent bg-accent text-onaccent; }
+
+/*
+ * One shape for every single-line field. iPhone Safari otherwise draws selects, dates and times
+ * with its own heights, borders and text position.
+ */
+input.field:not([type='checkbox']), select.field {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 3rem;
+  line-height: 1.5rem;
+  padding-block: 0;
+  margin: 0;
+}
+select.field {
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23808589' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+}
+select.field:disabled { opacity: 0.5; }
+input.field[type='date'], input.field[type='time'] { display: flex; align-items: center; }
+input.field::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.5rem; line-height: 1.5rem; }
+input.field::-webkit-datetime-edit { padding: 0; line-height: 1.5rem; }
+input.field::-webkit-calendar-picker-indicator { margin-left: auto; }
+/* Side-by-side fields line up even when one label wraps onto two lines. */
+.grid > label:has(.field) { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+
+/* Chart series colors, checked for colour-blind separation in both themes. */
+:root { --series-1: #2a78d6; --series-2: #eb6834; }
+:root.dark { --series-1: #3987e5; --series-2: #d95926; }

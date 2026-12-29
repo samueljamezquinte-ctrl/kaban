@@ -22,7 +22,7 @@ export default defineConfig({
         ],
       },
       // Only the app's own files are cached. Financial data from Supabase is never cached here.
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg}'], navigateFallback: '/index.html' },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg}'], maximumFileSizeToCacheInBytes: 3_000_000, navigateFallback: '/index.html' },
     }),
   ],
 })

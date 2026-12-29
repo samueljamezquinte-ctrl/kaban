@@ -69,13 +69,26 @@ Unzip the download first. You now have a folder called `kaban`.
 - Money is stored as whole centavos.
 
 ## Updating an existing install
-Run the newest database script **first**, then upload the code. Existing records are not changed.
-1. Supabase: **SQL Editor > New query**, paste all of `supabase/migrations/0003_cards.sql`, click **Run** (once).
+Existing records are not changed.
+1. Database: **Phase 4 needs no new script.** (If you never ran `0003_cards.sql`, run it once in Supabase
+   **SQL Editor > New query** before uploading.)
 2. GitHub: open the folder that contains `package.json`, choose **Add file > Upload files**, drag in everything
    *inside* the unzipped `kaban` folder, then click **Commit changes**.
 3. Vercel redeploys by itself. When it shows **Ready**, close Kaban on your iPhone and open it again (twice if needed).
 
 (New install: run `0001`, `0002`, then `0003`.)
+
+## Reports, import, export and backup
+All are under **More**.
+- **Reports**: compare any two months, yearly summary, and charts. Past months' net worth is rebuilt from your records.
+- **Import**: CSV or XLSX bank or card exports (not old `.xls`, not PDF). Choose the account, match the columns,
+  check the preview, then confirm. Rows already imported are skipped. Money arriving on a card or loan is set to
+  Skip because it is usually your own payment; choose **Transfer from** to record it. Templates stay on that device.
+- **Export**: CSV, Excel, PDF or JSON. PDF shows "PHP" instead of the peso sign.
+- **Backup**: save the backup file to Files or iCloud about once a month. Restore adds what is missing, never
+  deletes, and replaces changed records only if you tick the box. Restore into the same sign-in the backup came
+  from; moving a backup to a second account in the same database is not supported.
+- Backup and export files are not password protected.
 
 ## Credit cards and loans
 - Add cards under **More > Credit cards**. Never enter a card number or CVV.
@@ -98,18 +111,17 @@ Run the newest database script **first**, then upload the code. Existing records
 - **Rollover** carries unused budget forward, not overspending. Weeks start on Monday.
 - **Recurring** items wait under **Upcoming** until you tap Record or Mark paid. There are no push notifications.
 
-## What is in this version (Phases 1 to 3)
+## What is in this version (Phases 1 to 4)
 Sign-in, accounts, transactions, categories, budgets, goals, sinking funds, recurring bills,
-Available to Spend, credit cards, statements and due dates, installments, loans, dark mode, installable app.
+Available to Spend, credit cards, statements and due dates, installments, loans, reports and charts,
+CSV / Excel import, CSV / Excel / PDF / JSON export, backup and restore, dark mode, installable app.
 
 **Not built yet**
-- Phase 4: reports and charts, CSV / Excel import and export, backup and restore, PDF
 - Phase 5: household sharing, offline entry and sync, more insights
 - Also later: split transactions, receipt photos, weekly history view, account deletion, push notifications
 
 **Good to know**
 - Saving needs an internet connection for now.
-- There is **no in-app backup yet**. Don't make Kaban your only record until Phase 4.
 - Free Supabase projects pause after about a week without use; press **Restore** in Supabase.
 
 ## For a developer
