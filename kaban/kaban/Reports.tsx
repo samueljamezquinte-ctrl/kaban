@@ -2,6 +2,8 @@ import { useContext, useState, type ReactNode } from 'react'
 import { Bar as Column, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Data } from '../lib/types'
 import { activeMonths, change, monthReport, positionAt, yearReport } from '../lib/reports'
+import { ownersOf, rangeReport } from '../lib/owners'
+import { toCsv } from '../lib/exporter'
 import { fundBalance } from '../lib/planning'
 import { cardSummary } from '../lib/cards'
 import { formatPeso } from '../lib/money'
@@ -66,7 +68,10 @@ const Stat = ({ label, children }: { label: string; children: ReactNode }) =>
 export default function Reports({ data, onBack }: { data: Data; onBack: () => void }) {
   const today = manilaNow().date
   const now = today.slice(0, 7)
-  const [tab, setTab] = useState<'compare' | 'year' | 'charts'>('compare')
+  const [tab, setTab] = useState<'compare' | 'year' | 'charts' | 'custom'>('compare')
+  const [from, setFrom] = useState(`${now}-01`)
+  const [to, setTo] = useState(today)
+  const [owner, setOwner] = useState('')
   const [a, setA] = useState(shiftMonth(now, -1))
   const [b, setB] = useState(now)
   const months = activeMonths(data, today)
@@ -203,15 +208,59 @@ export default function Reports({ data, onBack }: { data: Data; onBack: () => vo
     )
   }
 
+  function custom() {
+    const r = rangeReport(data, from, to, owner || null)
+    const list = (title: string, rows: { name: string; total: number }[]) => !!rows.length && (
+      <section className="card"><h2 className="font-semibold">{title}</h2>
+        {rows.map((x) => <Stat key={x.name} label={x.name}><Money value={x.total} /></Stat>)}</section>
+    )
+    const download = () => {
+      const name = (id: string) => data.accounts.find((x) => x.id === id)?.name ?? ''
+      const csv = toCsv({
+        title: 'Custom report', headers: ['Date', 'Type', 'Amount', 'Account', 'Merchant'],
+        rows: r.transactions.map((t) => [t.date, t.type, { money: t.amount }, name(t.account_id), t.merchant]),
+      })
+      const file = new File([csv], `kaban-report-${from}-to-${to}.csv`, { type: 'text/csv' })
+      // iPhone saves files through the share sheet.
+      if (/iPhone|iPad/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) return void navigator.share({ files: [file] }).catch(() => {})
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(file)
+      link.download = file.name
+      link.click()
+    }
+    return (
+      <>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block"><span className="label">From</span><input type="date" className="field" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="block"><span className="label">To</span><input type="date" className="field" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        </div>
+        <label className="block"><span className="label">Whose accounts</span>
+          <select className="field" value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">Everyone</option>{ownersOf(data).map((o) => <option key={o}>{o}</option>)}
+          </select></label>
+        <section className="card">
+          <Stat label="Income"><Money value={r.income} /></Stat>
+          <Stat label="Expenses"><Money value={r.expense} /></Stat>
+          <Stat label="Cash flow"><Money value={r.cashFlow} sign /></Stat>
+          {!r.transactions.length && <p className="text-sm text-muted">No income or expenses in this range.</p>}
+        </section>
+        {list('Spending by category', r.categories)}
+        {list('Top merchants', r.merchants)}
+        {!owner && r.owners.length > 1 && list('Spending by owner', r.owners)}
+        {!!r.transactions.length && <button className="btn w-full" onClick={download}>Download these as CSV</button>}
+      </>
+    )
+  }
+
   return (
     <div className="space-y-3">
       <ScreenHeader title="Reports" onBack={onBack} />
-      <div className="grid grid-cols-3 gap-2">
-        {([['compare', 'Compare'], ['year', 'Annual'], ['charts', 'Charts']] as const).map(([k, label]) => (
-          <button key={k} className={tab === k ? 'btn-primary' : 'btn'} onClick={() => setTab(k)}>{label}</button>
+      <div className="grid grid-cols-4 gap-2">
+        {([['compare', 'Compare'], ['year', 'Annual'], ['charts', 'Charts'], ['custom', 'Custom']] as const).map(([k, label]) => (
+          <button key={k} className={`${tab === k ? 'btn-primary' : 'btn'} !px-1 text-sm`} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
-      {tab === 'compare' ? compare() : tab === 'year' ? annual() : charts()}
+      {tab === 'compare' ? compare() : tab === 'year' ? annual() : tab === 'charts' ? charts() : custom()}
     </div>
   )
 }

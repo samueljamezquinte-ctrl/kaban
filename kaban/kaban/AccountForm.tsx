@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import type { Account, AccountType, Transaction } from '../lib/types'
+import type { Account, AccountType, Person, Transaction } from '../lib/types'
 import { evaluateAmount, toInput } from '../lib/money'
 import { manilaNow } from '../lib/dates'
 import { isDebt } from '../lib/finance'
@@ -19,12 +19,13 @@ interface Props {
   onAdjust: (t: Transaction) => Promise<void>
   onClose: () => void
   newType?: AccountType
+  people?: Person[]
 }
 
-export function AccountForm({ initial, balance, onSave, onAdjust, onClose, newType = 'savings' }: Props) {
+export function AccountForm({ initial, balance, onSave, onAdjust, onClose, newType = 'savings', people = [] }: Props) {
   const [a, setA] = useState<Account>(() => initial ?? {
     id: crypto.randomUUID(), name: '', institution: '', type: newType, opening_balance: 0,
-    owner_label: 'Me', color: COLORS[0], archived: false,
+    owner_label: people.find((p) => p.you)?.name || 'Me', color: COLORS[0], archived: false,
   })
   // For cards and loans the form shows "amount owed" as a positive number.
   const [opening, setOpening] = useState(initial ? toInput(isDebt(initial) ? -initial.opening_balance : initial.opening_balance) : '')
@@ -106,7 +107,11 @@ export function AccountForm({ initial, balance, onSave, onAdjust, onClose, newTy
           </div>
         )}
         <label className="block"><span className="label">Owner</span>
-          <input className="field" value={a.owner_label} onChange={(e) => set({ owner_label: e.target.value })} /></label>
+          {people.length > 1
+            ? <select className="field" value={a.owner_label} onChange={(e) => set({ owner_label: e.target.value })}>
+                {[...new Set([...people.map((p) => p.name).filter(Boolean), 'Shared', a.owner_label])].map((o) => <option key={o}>{o}</option>)}
+              </select>
+            : <input className="field" value={a.owner_label} onChange={(e) => set({ owner_label: e.target.value })} />}</label>
         <div><span className="label">Color</span>
           <div className="flex gap-2">
             {COLORS.map((c) => (

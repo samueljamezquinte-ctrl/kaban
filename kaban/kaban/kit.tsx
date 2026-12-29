@@ -74,6 +74,7 @@ export function TxRow({ tx, data, onClick, perspective }:
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{title}</span>
         <span className="block truncate text-sm text-muted">{sub}</span>
+        {tx.pending && <span className={`block text-sm font-medium ${tx.pending === 'waiting' ? 'text-accent' : 'text-neg'}`}>{tx.pending === 'waiting' ? 'Waiting to sync' : "Couldn't sync"}</span>}
       </span>
       <Money value={value} sign={tx.type !== 'transfer' || !!perspective}
         className={value > 0 && tx.type === 'income' ? 'font-semibold text-accent' : 'font-medium'} />

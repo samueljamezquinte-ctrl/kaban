@@ -53,6 +53,7 @@ export interface Transaction {
   tags: string[]
   fund_id: string | null
   fund_withdraw: boolean
+  pending?: string // not yet in the database: 'waiting' or the reason it failed
 }
 
 export interface Fund {
@@ -95,7 +96,10 @@ export interface Recurring {
   active: boolean
 }
 
+export interface Person { id: string; name: string; role: 'owner' | 'member'; you: boolean }
+
 export interface Data {
+  people?: Person[] // household members; signed-in mode only
   accounts: Account[]
   categories: Category[]
   transactions: Transaction[]

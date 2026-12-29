@@ -1,4 +1,4 @@
-import { ArrowDownUp, BarChart3, ChevronRight, CreditCard, LogOut, PiggyBank, Repeat, RotateCcw, Tags } from 'lucide-react'
+import { ArrowDownUp, BarChart3, ChevronRight, CreditCard, LogOut, PiggyBank, Repeat, RotateCcw, Tags, Users } from 'lucide-react'
 import { ConfirmButton } from '../ui/kit'
 
 export type Theme = 'system' | 'light' | 'dark'
@@ -12,13 +12,15 @@ interface Props {
   openCards: () => void
   openReports: () => void
   openFiles: () => void
+  openHousehold: () => void
+  waiting: number
   openRecurring: () => void
   email: string | null // null in sample mode
   onExit: () => void
   onReset?: () => void
 }
 
-export function More({ theme, setTheme, hidden, toggleHidden, openCategories, openBudgets, openCards, openReports, openFiles, openRecurring, email, onExit, onReset }: Props) {
+export function More({ theme, setTheme, hidden, toggleHidden, openCategories, openBudgets, openCards, openReports, openFiles, openHousehold, waiting, openRecurring, email, onExit, onReset }: Props) {
   return (
     <div className="space-y-3">
       <h1 className="text-2xl font-bold">More</h1>
@@ -30,6 +32,9 @@ export function More({ theme, setTheme, hidden, toggleHidden, openCategories, op
       </button>
       <button className="card flex w-full items-center gap-3" onClick={openRecurring}>
         <Repeat size={20} /><span className="flex-1 text-left">Recurring and bills</span><ChevronRight size={18} />
+      </button>
+      <button className="card flex w-full items-center gap-3" onClick={openHousehold}>
+        <Users size={20} /><span className="flex-1 text-left">Household</span><ChevronRight size={18} />
       </button>
       <button className="card flex w-full items-center gap-3" onClick={openReports}>
         <BarChart3 size={20} /><span className="flex-1 text-left">Reports</span><ChevronRight size={18} />
@@ -54,6 +59,7 @@ export function More({ theme, setTheme, hidden, toggleHidden, openCategories, op
       </div>
       <div className="card space-y-3">
         <p className="text-sm text-muted">{email ? `Signed in as ${email}` : 'You are exploring made-up sample data, saved only on this device.'}</p>
+        {waiting > 0 && <p className="text-sm">{waiting} unsynced change{waiting === 1 ? '' : 's'}. They stay on this device and are sent after you sign in again.</p>}
         {onReset && <ConfirmButton label="Reset sample data" confirmLabel="Tap again to reset" onConfirm={onReset} />}
         <button className="btn w-full" onClick={onExit}>
           {email ? <><LogOut size={18} /> Sign out</> : <><RotateCcw size={18} /> Leave sample mode</>}

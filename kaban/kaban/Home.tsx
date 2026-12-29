@@ -2,9 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, Eye, EyeOff } from 'lucide-react'
 import type { Data, Transaction } from '../lib/types'
 import { monthSummary, spendingByParent, totals } from '../lib/finance'
-import { manilaNow, monthLabel, shiftMonth } from '../lib/dates'
+import { manilaNow, shiftMonth } from '../lib/dates'
 import { formatPeso } from '../lib/money'
-import { cardSummary } from '../lib/cards'
+import { insights } from '../lib/insights'
 import { alertLevel, availableToSpend, budgetLine, fundBalance, investmentContributions, savingsContributions } from '../lib/planning'
 import { Bar, Money, MonthSwitcher, Sheet, TxRow } from '../ui/kit'
 
@@ -38,23 +38,8 @@ export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivit
     .map((c) => ({ c, l: budgetLine(data, c.id, 'monthly', `${month}-01`) })).filter((x) => x.l.set)
   const funds = data.funds.filter((f) => f.status !== 'archived')
 
-  const insights: string[] = []
-  for (const card of data.accounts.filter((a) => a.type === 'credit' && !a.archived)) {
-    const c = cardSummary(data, card, today)
-    if (c.state === 'overdue') insights.push(`${card.name} has a payment past its due date.`)
-    else if (c.state === 'due' && c.daysLeft <= 7) insights.push(`${card.name} payment is due ${c.daysLeft === 0 ? 'today' : `in ${c.daysLeft} day${c.daysLeft === 1 ? '' : 's'}`}.`)
-  }
-  for (const { c, l } of budgets) {
-    if (alertLevel(l, thresholds) !== null) insights.push(`${c.name} has used ${l.percent}% of its budget.`)
-  }
-  if (prev.expense > 0 && s.expense > 0) {
-    const diff = s.expense - prev.expense
-    if (diff !== 0) {
-      const pct = Math.round((Math.abs(diff) * 100) / prev.expense)
-      insights.push(`Spending is ${hidden ? '' : formatPeso(Math.abs(diff)) + ' '}(${pct}%) ${diff > 0 ? 'higher' : 'lower'} than in ${monthLabel(shiftMonth(month, -1))}${month === current ? ' (this month is still in progress)' : ''}.`)
-    }
-  }
-  if (spending[0]) insights.push(`${spending[0].name} is the largest category at ${Math.round((spending[0].total * 100) / s.expense)}% of spending.`)
+  const notes = insights(data, today, thresholds, (v) => (hidden ? '₱••••' : formatPeso(v)))
+  const [allNotes, setAllNotes] = useState(false)
 
   return (
     <div className="space-y-4">
@@ -162,10 +147,11 @@ export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivit
         ))}
       </section>
 
-      {!!insights.length && (
+      {!!notes.length && (
         <section className="card">
           <h2 className="mb-1 font-semibold">Insights</h2>
-          {insights.map((i) => <p key={i} className="py-1 text-sm">{i}</p>)}
+          {notes.slice(0, allNotes ? notes.length : 3).map((i) => <p key={i} className="py-1 text-sm">{i}</p>)}
+          {notes.length > 3 && <button className="min-h-11 text-sm text-accent" onClick={() => setAllNotes(!allNotes)}>{allNotes ? 'Show fewer' : `Show all ${notes.length}`}</button>}
         </section>
       )}
 

@@ -5,7 +5,9 @@ import type { Account, Data, Transaction } from './lib/types'
 import { balances } from './lib/finance'
 import type { Store } from './data/store'
 import { demoStore } from './data/demo'
-import { cloudStore } from './data/cloud'
+import { cloudStore, householdApi } from './data/cloud'
+import { idbLocal, isNetworkError, offlineStore, type OfflineStore, type Pending } from './data/offline'
+import { SyncBar } from './ui/SyncBar'
 import { HideContext } from './ui/kit'
 import { TransactionForm } from './ui/TransactionForm'
 import { AccountForm } from './ui/AccountForm'
@@ -25,10 +27,24 @@ import { Cards } from './screens/Cards'
 // Charts and file tools are large, so they load only when opened.
 const Reports = lazy(() => import('./screens/Reports'))
 const ImportExport = lazy(() => import('./screens/ImportExport'))
+const Household = lazy(() => import('./screens/Household'))
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
-const db = url && key ? createClient(url, key) : null
+// Give up on a stalled connection so the entry can be queued instead of hanging.
+const timedFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(15000) })
+const db = url && key ? createClient(url, key, { global: { fetch: timedFetch } }) : null
+const local = idbLocal()
+
+interface User { id: string; email: string }
+const USER_KEY = 'kaban-user'
+const savedUser = (): User | null => {
+  try {
+    // Supabase removes its token on sign-out. While it's there, this device is still signed in.
+    const signedIn = Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k))
+    return signedIn ? JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') : null
+  } catch { return null }
+}
 
 function usePref<T>(name: string, initial: T): [T, (v: T) => void] {
   const [value, set] = useState<T>(() => {
@@ -63,35 +79,50 @@ export default function App() {
     if (!db) return
     const { data } = db.auth.onAuthStateChange((event, s) => {
       if (event === 'PASSWORD_RECOVERY') setRecovery(true)
+      if (s) localStorage.setItem(USER_KEY, JSON.stringify({ id: s.user.id, email: s.user.email ?? '' }))
+      if (event === 'SIGNED_OUT') localStorage.removeItem(USER_KEY)
       setSession(s)
       setAuthReady(true)
     })
     return () => data.subscription.unsubscribe()
   }, [])
 
-  const userId = session?.user.id
+  // Opening the app without signal can't refresh the session; use this device's saved sign-in.
+  const user: User | null = session ? { id: session.user.id, email: session.user.email ?? '' } : savedUser()
+  const userId = user?.id
   const demo = useMemo(() => (sample ? demoStore() : null), [sample])
-  const store = useMemo<Store | null>(() => demo ?? (db && userId ? cloudStore(db) : null), [demo, userId])
+  const offline = useMemo(() => (!demo && db && userId ? offlineStore(cloudStore(db), local, userId) : null), [demo, userId])
+  const store: Store | null = demo ?? offline
 
-  if (!authReady) return <p className="p-8 text-center text-muted">Loading…</p>
+  if (!authReady && !user) return <p className="p-8 text-center text-muted">Loading…</p>
   if (!store || (recovery && !sample))
     return <Auth db={db} recovery={recovery} onRecovered={() => setRecovery(false)} onSample={() => setSample(true)} />
 
   return (
     <Main key={sample ? 'sample' : userId} store={store} theme={theme} setTheme={setTheme}
-      email={sample ? null : session?.user.email ?? ''}
-      onExit={() => (sample ? setSample(false) : db?.auth.signOut())}
+      email={sample ? null : user?.email ?? ''} offline={sample ? null : offline}
+      onExit={async () => {
+        if (sample) return setSample(false)
+        await offline?.forget().catch(() => {}) // waiting entries stay until you sign in again
+        localStorage.removeItem(USER_KEY)
+        await db?.auth.signOut({ scope: 'local' })
+        // With no signal Supabase keeps its token, so remove it here too.
+        Object.keys(localStorage).filter((k) => /^sb-.*-auth-token$/.test(k)).forEach((k) => localStorage.removeItem(k))
+        setSession(null)
+      }}
       onReset={demo ? demo.reset : undefined} />
   )
 }
 
-type Tab = 'home' | 'activity' | 'accounts' | 'goals' | 'more' | 'categories' | 'budgets' | 'recurring' | 'cards' | 'reports' | 'files'
+type Tab = 'home' | 'activity' | 'accounts' | 'goals' | 'more' | 'categories' | 'budgets' | 'recurring' | 'cards' | 'reports' | 'files' | 'household'
 interface MainProps {
   store: Store; theme: Theme; setTheme: (t: Theme) => void
   email: string | null; onExit: () => void; onReset?: () => void
+  offline: OfflineStore | null
 }
 
-function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
+function Main({ store, theme, setTheme, email, onExit, onReset, offline }: MainProps) {
+  const [queue, setQueue] = useState<Pending[]>([])
   const [data, setData] = useState<Data | null>(null)
   const [loadError, setLoadError] = useState('')
   const [tab, setTab] = useState<Tab>('home')
@@ -105,7 +136,15 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
   const reload = useCallback(async () => {
     try { setData(await store.load()); setLoadError('') }
     catch (e) { setLoadError((e as Error).message) }
-  }, [store])
+    if (offline) setQueue(await offline.pending().catch(() => []))
+  }, [store, offline])
+
+  // Try again now and then while something is waiting.
+  useEffect(() => {
+    if (!queue.length) return
+    const timer = setInterval(() => { if (navigator.onLine) reload() }, 30000)
+    return () => clearInterval(timer)
+  }, [queue.length, reload])
 
   useEffect(() => {
     reload()
@@ -125,9 +164,12 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
 
   /** Save, then re-read so every figure on screen comes from stored records. */
   const write = async (work: () => Promise<void>) => {
-    if (email !== null && !navigator.onLine) throw new Error("You're offline. Offline entry arrives in a later phase.")
-    await work()
-    await reload()
+    try { await work() }
+    catch (e) {
+      if (isNetworkError(e)) throw new Error("You're offline. This change needs internet; adding transactions works offline.")
+      throw e
+    }
+    finally { await reload() }
   }
   const saveTx = (t: Transaction) => write(() => store.saveTransaction(t))
   const openTx = (tx: Transaction) => setTxForm({ tx })
@@ -154,7 +196,8 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
     <HideContext.Provider value={hidden}>
       <div className="mx-auto max-w-md px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(10rem+env(safe-area-inset-bottom))]">
         {email === null && <p className="mb-3 rounded-xl bg-soft py-2 text-center text-xs font-semibold tracking-wide text-accent">SAMPLE DATA · NOT YOUR REAL MONEY</p>}
-        {!online && <p role="status" className="mb-3 rounded-xl border border-line py-2 text-center text-sm">Offline{email !== null && ' · saving is paused'}</p>}
+        <SyncBar online={online} cloud={email !== null} queue={queue} data={data} onSync={reload}
+          onOpen={openTx} onDiscard={async (k) => { await offline?.discard(k); await reload() }} />
         {loadError && <p role="alert" className="mb-3 text-center text-sm text-neg">Couldn't refresh; figures may be out of date. {loadError}</p>}
 
         {tab === 'home' && <Home data={data} hidden={hidden} toggleHidden={() => setHidden(!hidden)} openTx={openTx}
@@ -165,6 +208,9 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
           onEdit={(account) => setAcctForm({ account, newType: 'credit' })} />}
         <Suspense fallback={<p className="p-8 text-center text-muted">Loading…</p>}>
           {tab === 'reports' && <Reports data={data} onBack={() => setTab('more')} />}
+          {tab === 'household' && <Household data={data} api={email !== null && db ? householdApi(db) : null} pending={queue.length} write={write}
+            saveAccount={(a) => store.saveAccount(a)} onBack={() => setTab('more')}
+            onChanged={async () => { await offline?.forget().catch(() => {}); window.location.reload() }} />}
           {tab === 'files' && <ImportExport data={data} store={store} write={write} sample={email === null} onBack={() => setTab('more')} />}
         </Suspense>
         {tab === 'goals' && <Goals data={data} store={store} write={write} />}
@@ -174,7 +220,7 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
         {tab === 'accounts' && <Accounts data={data} onEdit={(account) => setAcctForm({ account })}
           onHistory={history} />}
         {tab === 'more' && <More theme={theme} setTheme={setTheme} hidden={hidden} toggleHidden={() => setHidden(!hidden)}
-          openCategories={() => setTab('categories')} openBudgets={() => setTab('budgets')} openCards={() => setTab('cards')} openReports={() => setTab('reports')} openFiles={() => setTab('files')} openRecurring={() => setTab('recurring')} email={email} onExit={onExit}
+          openCategories={() => setTab('categories')} openBudgets={() => setTab('budgets')} openCards={() => setTab('cards')} openReports={() => setTab('reports')} openFiles={() => setTab('files')} openHousehold={() => setTab('household')} waiting={queue.length} openRecurring={() => setTab('recurring')} email={email} onExit={onExit}
           onReset={onReset && (() => { onReset(); reload(); setTab('home') })} />}
         {tab === 'categories' && <Categories data={data} onBack={() => setTab('more')}
           onSave={(c) => write(() => store.saveCategories(c))} onDelete={(id) => write(() => store.deleteCategory(id))} />}
@@ -188,7 +234,7 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto grid max-w-md grid-cols-5">
           {nav.map(([id, label, Icon]) => {
-            const on = tab === id || (id === 'more' && ['categories', 'budgets', 'recurring', 'cards', 'reports', 'files'].includes(tab))
+            const on = tab === id || (id === 'more' && ['categories', 'budgets', 'recurring', 'cards', 'reports', 'files', 'household'].includes(tab))
             return (
               <button key={id} onClick={() => { if (id === 'activity') setFilters(NO_FILTERS); setTab(id) }} aria-current={on ? 'page' : undefined}
                 className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${on ? 'font-semibold text-accent' : 'text-muted'}`}>
@@ -219,7 +265,7 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
         })} onClose={() => setTxForm(null)} />}
       {acctForm && <AccountForm initial={acctForm.account} newType={acctForm.newType}
         balance={acctForm.account ? balances(data.accounts, data.transactions).get(acctForm.account.id) ?? 0 : 0}
-        onSave={(a) => write(() => store.saveAccount(a))} onAdjust={saveTx} onClose={() => setAcctForm(null)} />}
+        people={data.people} onSave={(a) => write(() => store.saveAccount(a))} onAdjust={saveTx} onClose={() => setAcctForm(null)} />}
     </HideContext.Provider>
   )
 }

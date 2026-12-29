@@ -25,7 +25,7 @@ Unzip the download first. You now have a folder called `kaban`.
    **Singapore** region, and save the database password in a password manager.
 2. Open **SQL Editor > New query**. Open `supabase/migrations/0001_init.sql` in Notepad or TextEdit,
    copy all of it, paste, and click **Run**. You should see "Success". Then do the same with
-   `0002_planning.sql` and `0003_cards.sql`, in that order. Run each only once.
+   `0002_planning.sql`, `0003_cards.sql` and `0004_household.sql`, in that order. Run each only once.
 3. Find two values and keep the tab open:
    - **Project URL** (the **Connect** button at the top, or **Project Settings > Data API**)
    - **Publishable** key, or **anon public** key (**Project Settings > API Keys**)
@@ -70,13 +70,30 @@ Unzip the download first. You now have a folder called `kaban`.
 
 ## Updating an existing install
 Existing records are not changed.
-1. Database: **Phase 4 needs no new script.** (If you never ran `0003_cards.sql`, run it once in Supabase
-   **SQL Editor > New query** before uploading.)
+1. Supabase: **SQL Editor > New query**, paste all of `supabase/migrations/0004_household.sql`, click **Run** (once).
 2. GitHub: open the folder that contains `package.json`, choose **Add file > Upload files**, drag in everything
    *inside* the unzipped `kaban` folder, then click **Commit changes**.
 3. Vercel redeploys by itself. When it shows **Ready**, close Kaban on your iPhone and open it again (twice if needed).
 
-(New install: run `0001`, `0002`, then `0003`.)
+(New install: run `0001`, `0002`, `0003`, then `0004`.)
+
+## Sharing with your partner
+1. You: **More > Household**, save your name, then **Create invite code**.
+2. Partner: opens your Kaban web address, creates their own account, then **More > Household**, enters the code.
+   Do this before they add any records; a sign-in that already has records cannot join.
+3. Both of you now see **everything**. Label each account as yours, theirs or Shared under Household.
+
+Budgets, goals, funds and categories are shared. If both edit the same record, the last save wins.
+The owner can remove the partner; shared records stay with the owner.
+
+## Using Kaban without signal
+- Open Kaban at least once while online first. It keeps a copy on the phone.
+- New transactions can be added offline. They show **Waiting to sync** and are sent when the app is open and
+  back online. iPhone does not sync while the app is closed.
+- Editing or deleting saved records, budgets, goals and settings needs internet.
+- If one cannot sync, it stays on the phone with the reason until you fix or discard it.
+- Signing out removes the offline copy but keeps unsent entries. Deleting the app or clearing Safari data
+  removes them.
 
 ## Reports, import, export and backup
 All are under **More**.
@@ -111,17 +128,14 @@ All are under **More**.
 - **Rollover** carries unused budget forward, not overspending. Weeks start on Monday.
 - **Recurring** items wait under **Upcoming** until you tap Record or Mark paid. There are no push notifications.
 
-## What is in this version (Phases 1 to 4)
-Sign-in, accounts, transactions, categories, budgets, goals, sinking funds, recurring bills,
-Available to Spend, credit cards, statements and due dates, installments, loans, reports and charts,
-CSV / Excel import, CSV / Excel / PDF / JSON export, backup and restore, dark mode, installable app.
+## What is in this version (Phases 1 to 5)
+Everything from Phases 1 to 4, plus household sharing, offline entry and sync, insights, and custom reports.
 
 **Not built yet**
-- Phase 5: household sharing, offline entry and sync, more insights
-- Also later: split transactions, receipt photos, weekly history view, account deletion, push notifications
+- Split transactions, receipt photos, weekly history view, account deletion, push notifications, private
+  records within a household, activity log
 
 **Good to know**
-- Saving needs an internet connection for now.
 - Free Supabase projects pause after about a week without use; press **Restore** in Supabase.
 
 ## For a developer
