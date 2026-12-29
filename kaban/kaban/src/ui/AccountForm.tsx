@@ -50,7 +50,7 @@ export function AccountForm({ initial, balance, onSave, onAdjust, onClose }: Pro
     if (value === balance) return setError('Already matches. Nothing to adjust.')
     run(() => onAdjust({
       id: crypto.randomUUID(), type: 'adjustment', amount: value - balance, ...manilaNow(), account_id: a.id,
-      to_account_id: null, category_id: null, merchant: '', payment_method: '',
+      to_account_id: null, category_id: null, merchant: '', payment_method: '', fund_id: null, fund_withdraw: false,
       description: 'Balance reconciliation', notes: '', tags: [],
     }))
   }

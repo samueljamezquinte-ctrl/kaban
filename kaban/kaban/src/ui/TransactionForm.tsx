@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Copy } from 'lucide-react'
-import type { Data, Transaction, TxType } from '../lib/types'
+import type { Data, Frequency, Transaction, TxType } from '../lib/types'
 import { evaluateAmount, formatPeso, toInput } from '../lib/money'
-import { manilaNow } from '../lib/dates'
+import { manilaNow, nextDate } from '../lib/dates'
+import { fundBalance } from '../lib/planning'
 import { validateTransaction } from '../lib/finance'
 import { ConfirmButton, Sheet } from './kit'
 
@@ -13,17 +14,19 @@ interface Props {
   initial: Transaction | null
   onSave: (t: Transaction) => Promise<void>
   onDelete: (id: string) => Promise<void>
+  onRepeat: (t: Transaction, frequency: Frequency) => Promise<void>
   onClose: () => void
 }
 
-export function TransactionForm({ data, initial, onSave, onDelete, onClose }: Props) {
+export function TransactionForm({ data, initial, onSave, onDelete, onRepeat, onClose }: Props) {
   const open = data.accounts.filter((a) => !a.archived)
   const [id, setId] = useState(() => initial?.id ?? crypto.randomUUID())
   const [isEdit, setIsEdit] = useState(!!initial)
   const [t, setT] = useState<Omit<Transaction, 'id' | 'amount'>>(() => initial ?? {
     type: 'expense', ...manilaNow(), account_id: open[0]?.id ?? '', to_account_id: null,
-    category_id: null, merchant: '', payment_method: '', description: '', notes: '', tags: [],
+    category_id: null, merchant: '', payment_method: '', description: '', notes: '', tags: [], fund_id: null, fund_withdraw: false,
   })
+  const [repeat, setRepeat] = useState<Frequency | ''>('')
   const [amount, setAmount] = useState(initial ? toInput(initial.amount) : '')
   const [tags, setTags] = useState(initial?.tags.join(', ') ?? '')
   const [error, setError] = useState('')
@@ -50,11 +53,21 @@ export function TransactionForm({ data, initial, onSave, onDelete, onClose }: Pr
       ...t, id, amount: value ?? 0,
       to_account_id: t.type === 'transfer' ? t.to_account_id : null,
       category_id: t.type === 'expense' || t.type === 'income' ? t.category_id : null,
+      fund_id: t.type === 'expense' || t.type === 'transfer' ? t.fund_id : null,
+      fund_withdraw: t.type === 'transfer' && !!t.fund_id && t.fund_withdraw,
       tags: [...new Set(tags.split(',').map((s) => s.trim()).filter(Boolean))],
     }
     const problem = validateTransaction(tx, data.accounts)
     if (problem) return setError(problem)
-    run(() => onSave(tx))
+    if (tx.fund_id && (tx.type === 'expense' || tx.fund_withdraw)) {
+      const old = initial && initial.id === tx.id && initial.fund_id === tx.fund_id && isEdit ? initial : null
+      const back = old ? (old.type === 'expense' || old.fund_withdraw ? old.amount : -old.amount) : 0
+      if (tx.amount > fundBalance(data, tx.fund_id) + back) return setError("That's more than the fund has set aside.")
+    }
+    run(async () => {
+      await onSave(tx)
+      if (repeat && !isEdit) await onRepeat(tx, repeat)
+    })
   }
 
   function duplicate() {
@@ -124,6 +137,19 @@ export function TransactionForm({ data, initial, onSave, onDelete, onClose }: Pr
           </div>
         )}
 
+        {(t.type === 'expense' || t.type === 'transfer') && data.funds.length > 0 && (
+          <label className="block"><span className="label">{t.type === 'expense' ? 'Paid from a goal or fund' : 'Goal or fund'}</span>
+            <select className="field" value={t.fund_id ? `${t.fund_withdraw ? '-' : '+'}${t.fund_id}` : ''}
+              onChange={(e) => set({ fund_id: e.target.value.slice(1) || null, fund_withdraw: e.target.value.startsWith('-') })}>
+              <option value="">None</option>
+              {data.funds.filter((f) => f.status !== 'archived' || f.id === t.fund_id).flatMap((f) =>
+                t.type === 'expense'
+                  ? [<option key={f.id} value={`${t.fund_withdraw ? '-' : '+'}${f.id}`}>{f.name}</option>]
+                  : [<option key={`+${f.id}`} value={`+${f.id}`}>Adds to {f.name}</option>,
+                     <option key={`-${f.id}`} value={`-${f.id}`}>Takes from {f.name}</option>])}
+            </select></label>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <label className="block"><span className="label">Date</span>
             <input type="date" className="field" value={t.date} onChange={(e) => set({ date: e.target.value })} /></label>
@@ -133,6 +159,15 @@ export function TransactionForm({ data, initial, onSave, onDelete, onClose }: Pr
 
         <label className="block"><span className="label">{t.type === 'income' ? 'Payer' : 'Merchant or payee'}</span>
           <input className="field" value={t.merchant} onChange={(e) => set({ merchant: e.target.value })} /></label>
+
+        {!isEdit && t.type !== 'adjustment' && (
+          <label className="block"><span className="label">Repeat</span>
+            <select className="field" value={repeat} onChange={(e) => setRepeat(e.target.value as Frequency | '')}>
+              <option value="">Never</option><option value="weekly">Every week</option><option value="monthly">Every month</option><option value="yearly">Every year</option>
+            </select>
+            {repeat && <span className="text-sm text-muted">Next one: {nextDate(t.date || manilaNow().date, repeat, Number((t.date || manilaNow().date).slice(8)))}. It will wait under Upcoming for you to record.</span>}
+          </label>
+        )}
 
         <details className="card" open={!!(t.description || t.notes || tags || t.payment_method)}>
           <summary className="min-h-6 font-medium">More details</summary>

@@ -1,4 +1,4 @@
-import { ChevronRight, LogOut, RotateCcw, Tags } from 'lucide-react'
+import { ChevronRight, LogOut, PiggyBank, Repeat, RotateCcw, Tags } from 'lucide-react'
 import { ConfirmButton } from '../ui/kit'
 
 export type Theme = 'system' | 'light' | 'dark'
@@ -8,15 +8,23 @@ interface Props {
   hidden: boolean
   toggleHidden: () => void
   openCategories: () => void
+  openBudgets: () => void
+  openRecurring: () => void
   email: string | null // null in sample mode
   onExit: () => void
   onReset?: () => void
 }
 
-export function More({ theme, setTheme, hidden, toggleHidden, openCategories, email, onExit, onReset }: Props) {
+export function More({ theme, setTheme, hidden, toggleHidden, openCategories, openBudgets, openRecurring, email, onExit, onReset }: Props) {
   return (
     <div className="space-y-3">
       <h1 className="text-2xl font-bold">More</h1>
+      <button className="card flex w-full items-center gap-3" onClick={openBudgets}>
+        <PiggyBank size={20} /><span className="flex-1 text-left">Budgets</span><ChevronRight size={18} />
+      </button>
+      <button className="card flex w-full items-center gap-3" onClick={openRecurring}>
+        <Repeat size={20} /><span className="flex-1 text-left">Recurring and bills</span><ChevronRight size={18} />
+      </button>
       <button className="card flex w-full items-center gap-3" onClick={openCategories}>
         <Tags size={20} /><span className="flex-1 text-left">Categories</span><ChevronRight size={18} />
       </button>

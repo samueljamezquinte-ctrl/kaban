@@ -37,3 +37,27 @@ export function daysInMonth(month: string): number {
 export function weekdayOfFirst(month: string): number {
   return new Date(`${month}-01T00:00:00Z`).getUTCDay()
 }
+
+export const monthOf = (date: string) => date.slice(0, 7)
+
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** Weeks start on Monday. */
+export function weekStart(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay()
+  return addDays(date, -((day + 6) % 7))
+}
+
+export function monthsBetween(fromMonth: string, toMonth: string): number {
+  const n = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7))
+  return n(toMonth) - n(fromMonth)
+}
+
+/** The next occurrence. A monthly item on the 31st uses the last day in shorter months. */
+export function nextDate(date: string, frequency: 'weekly' | 'monthly' | 'yearly', anchorDay: number): string {
+  if (frequency === 'weekly') return addDays(date, 7)
+  const month = shiftMonth(monthOf(date), frequency === 'monthly' ? 1 : 12)
+  return `${month}-${String(Math.min(anchorDay, daysInMonth(month))).padStart(2, '0')}`
+}

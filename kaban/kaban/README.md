@@ -24,7 +24,8 @@ Unzip the download first. You now have a folder called `kaban`.
 1. Create an account at https://supabase.com and click **New project**. Name it `kaban`, pick the
    **Singapore** region, and save the database password in a password manager.
 2. Open **SQL Editor > New query**. Open `supabase/migrations/0001_init.sql` in Notepad or TextEdit,
-   copy all of it, paste, and click **Run**. You should see "Success". Run it only once.
+   copy all of it, paste, and click **Run**. You should see "Success". Then do the same with
+   `0002_planning.sql`. Run each only once.
 3. Find two values and keep the tab open:
    - **Project URL** (the **Connect** button at the top, or **Project Settings > Data API**)
    - **Publishable** key, or **anon public** key (**Project Settings > API Keys**)
@@ -67,17 +68,34 @@ Unzip the download first. You now have a folder called `kaban`.
 - Savings rate = (income - expenses) / income.
 - Money is stored as whole centavos.
 
-## What is in this version (Phase 1)
-Sign-in and password reset, dashboard, accounts, reconcile, expense / income / transfer, calculator,
-parent and child categories, search and filters, list and calendar history, hide balances, dark mode,
-installable app that opens without internet.
+## Updating from Phase 1 to Phase 2
+Do the database step first. Your existing records are not changed.
+1. Supabase: **SQL Editor > New query**, paste all of `supabase/migrations/0002_planning.sql`, click **Run** (once).
+2. GitHub: open the folder that contains `package.json`, choose **Add file > Upload files**, drag in everything
+   *inside* the unzipped `kaban` folder, then click **Commit changes**.
+3. Vercel redeploys by itself. When it shows **Ready**, close Kaban on your iPhone and open it again (twice if needed).
+
+(New install: run `0001_init.sql`, then `0002_planning.sql`.)
+
+## Planning figures
+- **Goals and sinking funds** earmark money you already have. They never add to your assets.
+- **Available to Spend** = cash and bank − money set aside − bills still due this month (including overdue)
+  − investment transfers still due − planned contributions not yet made this month.
+  Budgets are limits and are not subtracted.
+- A fund's **needed per month** = amount left / whole months to the target month (at least 1).
+- **Rollover** carries unused budget forward, not overspending. Weeks start on Monday.
+- **Recurring** items wait under **Upcoming** until you tap Record or Mark paid. There are no push notifications.
+
+## What is in this version (Phases 1 and 2)
+Sign-in, accounts, reconcile, expense / income / transfer, calculator, categories, search, history,
+monthly and weekly budgets with alerts and rollover, savings goals, sinking funds, forecasts,
+recurring transactions and bills, Available to Spend, dark mode, installable app.
 
 **Not built yet**
-- Phase 2: budgets, savings goals, sinking funds, Available to Spend, recurring transactions
-- Phase 3: credit cards, installments, loans. Until then net worth does **not** subtract what you owe.
+- Phase 3: credit cards, installments, loans. Until then net worth and Available to Spend ignore what you owe.
 - Phase 4: reports and charts, CSV / Excel import and export, backup and restore, PDF
 - Phase 5: household sharing, offline entry and sync, more insights
-- Also later: split transactions, receipt photos, weekly view, account deletion
+- Also later: split transactions, receipt photos, weekly history view, account deletion
 
 **Good to know**
 - Saving needs an internet connection for now.

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Account, Category, Transaction } from '../lib/types'
+import type { Account, Budget, Category, Fund, FundEntry, Recurring, Transaction } from '../lib/types'
 import type { Store } from './store'
 
 /** Reads every row. Supabase returns at most ~1,000 per request, so keep asking. */
@@ -7,7 +7,11 @@ export async function fetchAll<T>(db: SupabaseClient, table: string): Promise<T[
   const rows: T[] = []
   for (;;) {
     const { data, error } = await db.from(table).select('*').order('id').range(rows.length, rows.length + 999)
-    if (error) throw new Error(error.message)
+    if (error) {
+      if (/funds|fund_entries|budgets|recurring/.test(error.message))
+        throw new Error('The database needs the Phase 2 update. Run 0002_planning.sql in Supabase. (' + error.message + ')')
+      throw new Error(error.message)
+    }
     if (!data.length) return rows
     rows.push(...(data as T[]))
   }
@@ -33,18 +37,24 @@ export function cloudStore(db: SupabaseClient): Store {
 
   return {
     async load() {
+      const [funds, fund_entries, budgets, recurring] = await Promise.all([
+        fetchAll<Fund>(db, 'funds'), fetchAll<FundEntry>(db, 'fund_entries'),
+        fetchAll<Budget>(db, 'budgets'), fetchAll<Recurring>(db, 'recurring'),
+      ])
       const [accounts, categories, transactions] = await Promise.all([
         fetchAll<Account>(db, 'accounts'),
         fetchAll<Category>(db, 'categories'),
         fetchAll<Transaction>(db, 'transactions'),
       ])
       // Database sends times as HH:MM:SS
-      return { accounts, categories, transactions: transactions.map((t) => ({ ...t, time: t.time.slice(0, 5) })) }
+      return { funds, fund_entries, budgets, recurring, accounts, categories, transactions: transactions.map((t) => ({ ...t, time: t.time.slice(0, 5) })) }
     },
     saveAccount: ({ id, name, institution, type, opening_balance, owner_label, color, archived }) =>
       put('accounts', [{ id, name, institution, type, opening_balance, owner_label, color, archived }]),
-    saveTransaction: ({ id, type, amount, date, time, account_id, to_account_id, category_id, merchant, payment_method, description, notes, tags }) =>
-      put('transactions', [{ id, type, amount, date, time, account_id, to_account_id, category_id, merchant, payment_method, description, notes, tags }]),
+    saveTransaction: ({ id, type, amount, date, time, account_id, to_account_id, category_id, merchant, payment_method, description, notes, tags, fund_id, fund_withdraw }) =>
+      put('transactions', [{ id, type, amount, date, time, account_id, to_account_id, category_id, merchant, payment_method, description, notes, tags, fund_id, fund_withdraw }]),
+    put: (table, rows) => put(table, rows),
+    async remove(table, id) { ok(await db.from(table).delete().eq('id', id)) },
     saveCategories: (cs) =>
       put('categories', cs.map(({ id, parent_id, kind, name, sort_order }) => ({ id, parent_id, kind, name, sort_order }))),
     async deleteTransaction(id) { ok(await db.from('transactions').delete().eq('id', id)) },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient, type Session } from '@supabase/supabase-js'
-import { Home as HomeIcon, ListOrdered, Menu, Plus, Wallet } from 'lucide-react'
+import { Home as HomeIcon, ListOrdered, Menu, Plus, Target, Wallet } from 'lucide-react'
 import type { Account, Data, Transaction } from './lib/types'
 import { balances } from './lib/finance'
 import type { Store } from './data/store'
@@ -15,6 +15,11 @@ import { Accounts } from './screens/Accounts'
 import { Categories } from './screens/Categories'
 import { More, type Theme } from './screens/More'
 import { Auth } from './screens/Auth'
+import { Goals } from './screens/Goals'
+import { Budgets } from './screens/Budgets'
+import { RecurringList } from './screens/RecurringList'
+import { Upcoming } from './ui/Upcoming'
+import { advance } from './lib/planning'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -75,7 +80,7 @@ export default function App() {
   )
 }
 
-type Tab = 'home' | 'activity' | 'accounts' | 'more' | 'categories'
+type Tab = 'home' | 'activity' | 'accounts' | 'goals' | 'more' | 'categories' | 'budgets' | 'recurring'
 interface MainProps {
   store: Store; theme: Theme; setTheme: (t: Theme) => void
   email: string | null; onExit: () => void; onReset?: () => void
@@ -89,6 +94,7 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
   const [hidden, setHidden] = usePref('kaban-hide', false)
   const [txForm, setTxForm] = useState<{ tx: Transaction | null } | null>(null)
   const [acctForm, setAcctForm] = useState<{ account: Account | null } | null>(null)
+  const [thresholds, setThresholds] = usePref('kaban-alerts', [80, 90, 100])
   const [online, setOnline] = useState(navigator.onLine)
 
   const reload = useCallback(async () => {
@@ -131,7 +137,7 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
   const noAccounts = !data.accounts.some((a) => !a.archived)
   const nav = [
     ['home', 'Home', HomeIcon], ['activity', 'Activity', ListOrdered],
-    ['accounts', 'Accounts', Wallet], ['more', 'More', Menu],
+    ['accounts', 'Accounts', Wallet], ['goals', 'Goals', Target], ['more', 'More', Menu],
   ] as const
 
   return (
@@ -142,12 +148,17 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
         {loadError && <p role="alert" className="mb-3 text-center text-sm text-neg">Couldn't refresh; figures may be out of date. {loadError}</p>}
 
         {tab === 'home' && <Home data={data} hidden={hidden} toggleHidden={() => setHidden(!hidden)} openTx={openTx}
-          goAccounts={() => setTab('accounts')} goActivity={() => { setFilters(NO_FILTERS); setTab('activity') }} />}
+          goAccounts={() => setTab('accounts')} goActivity={() => { setFilters(NO_FILTERS); setTab('activity') }}
+          goBudgets={() => setTab('budgets')} goGoals={() => setTab('goals')} thresholds={thresholds}
+          upcoming={<Upcoming data={data} store={store} write={write} />} />}
+        {tab === 'goals' && <Goals data={data} store={store} write={write} />}
+        {tab === 'budgets' && <Budgets data={data} store={store} write={write} thresholds={thresholds} setThresholds={setThresholds} onBack={() => setTab('more')} />}
+        {tab === 'recurring' && <RecurringList data={data} store={store} write={write} onBack={() => setTab('more')} />}
         {tab === 'activity' && <Activity data={data} filters={filters} setFilters={setFilters} openTx={openTx} />}
         {tab === 'accounts' && <Accounts data={data} onEdit={(account) => setAcctForm({ account })}
           onHistory={(a) => { setFilters({ ...NO_FILTERS, account: a.id }); setTab('activity') }} />}
         {tab === 'more' && <More theme={theme} setTheme={setTheme} hidden={hidden} toggleHidden={() => setHidden(!hidden)}
-          openCategories={() => setTab('categories')} email={email} onExit={onExit}
+          openCategories={() => setTab('categories')} openBudgets={() => setTab('budgets')} openRecurring={() => setTab('recurring')} email={email} onExit={onExit}
           onReset={onReset && (() => { onReset(); reload(); setTab('home') })} />}
         {tab === 'categories' && <Categories data={data} onBack={() => setTab('more')}
           onSave={(c) => write(() => store.saveCategories(c))} onDelete={(id) => write(() => store.deleteCategory(id))} />}
@@ -159,9 +170,9 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
       </button>
 
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto grid max-w-md grid-cols-4">
+        <div className="mx-auto grid max-w-md grid-cols-5">
           {nav.map(([id, label, Icon]) => {
-            const on = tab === id || (id === 'more' && tab === 'categories')
+            const on = tab === id || (id === 'more' && ['categories', 'budgets', 'recurring'].includes(tab))
             return (
               <button key={id} onClick={() => { if (id === 'activity') setFilters(NO_FILTERS); setTab(id) }} aria-current={on ? 'page' : undefined}
                 className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${on ? 'font-semibold text-accent' : 'text-muted'}`}>
@@ -173,7 +184,15 @@ function Main({ store, theme, setTheme, email, onExit, onReset }: MainProps) {
       </nav>
 
       {txForm && <TransactionForm data={data} initial={txForm.tx} onSave={saveTx}
-        onDelete={(id) => write(() => store.deleteTransaction(id))} onClose={() => setTxForm(null)} />}
+        onDelete={(id) => write(() => store.deleteTransaction(id))}
+        onRepeat={(t, frequency) => write(() => {
+          const first = {
+            id: crypto.randomUUID(), type: t.type as 'expense' | 'income' | 'transfer', amount: t.amount, account_id: t.account_id,
+            to_account_id: t.to_account_id, category_id: t.category_id, fund_id: t.fund_id, fund_withdraw: t.fund_withdraw,
+            merchant: t.merchant, frequency, next_date: t.date, anchor_day: Number(t.date.slice(8)), active: true,
+          }
+          return store.put('recurring', [advance(first)])
+        })} onClose={() => setTxForm(null)} />}
       {acctForm && <AccountForm initial={acctForm.account}
         balance={acctForm.account ? balances(data.accounts, data.transactions).get(acctForm.account.id) ?? 0 : 0}
         onSave={(a) => write(() => store.saveAccount(a))} onAdjust={saveTx} onClose={() => setAcctForm(null)} />}

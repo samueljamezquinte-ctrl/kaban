@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronDown, Eye, EyeOff } from 'lucide-react'
 import type { Data, Transaction } from '../lib/types'
 import { monthSummary, spendingByParent, totals } from '../lib/finance'
 import { manilaNow, monthLabel, shiftMonth } from '../lib/dates'
 import { formatPeso } from '../lib/money'
-import { Money, MonthSwitcher, TxRow } from '../ui/kit'
+import { alertLevel, availableToSpend, budgetLine, fundBalance, investmentContributions, savingsContributions } from '../lib/planning'
+import { Bar, Money, MonthSwitcher, Sheet, TxRow } from '../ui/kit'
 
 interface Props {
   data: Data
@@ -13,9 +14,13 @@ interface Props {
   openTx: (t: Transaction) => void
   goAccounts: () => void
   goActivity: () => void
+  goBudgets: () => void
+  goGoals: () => void
+  thresholds: number[]
+  upcoming: ReactNode
 }
 
-export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivity }: Props) {
+export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivity, goBudgets, goGoals, thresholds, upcoming }: Props) {
   const current = manilaNow().date.slice(0, 7)
   const [month, setMonth] = useState(current)
   const [openCat, setOpenCat] = useState<string | null | undefined>()
@@ -25,7 +30,17 @@ export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivit
   const spending = spendingByParent(data.transactions, data.categories, month)
   const recent = [...data.transactions].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 5)
 
+  const today = manilaNow().date
+  const spend = availableToSpend(data, today)
+  const [explain, setExplain] = useState(false)
+  const budgets = data.categories.filter((c) => c.kind === 'expense' && !c.parent_id).sort((a, b) => a.sort_order - b.sort_order)
+    .map((c) => ({ c, l: budgetLine(data, c.id, 'monthly', `${month}-01`) })).filter((x) => x.l.set)
+  const funds = data.funds.filter((f) => f.status !== 'archived')
+
   const insights: string[] = []
+  for (const { c, l } of budgets) {
+    if (alertLevel(l, thresholds) !== null) insights.push(`${c.name} has used ${l.percent}% of its budget.`)
+  }
   if (prev.expense > 0 && s.expense > 0) {
     const diff = s.expense - prev.expense
     if (diff !== 0) {
@@ -44,17 +59,33 @@ export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivit
         </button>
       </header>
 
-      <button onClick={goAccounts} className="block w-full rounded-3xl bg-accent p-5 text-left text-onaccent">
-        <span className="text-sm opacity-80">Total cash and bank balances</span>
-        <Money value={t.cash} className="mt-1 block text-4xl font-bold" />
-        <span className="mt-4 grid grid-cols-2 gap-y-2 text-sm">
-          <span><span className="block opacity-80">Net worth</span><Money value={t.netWorth} className="font-semibold" /></span>
+      <div className="rounded-3xl bg-accent p-5 text-onaccent">
+        <button className="block min-h-11 w-full text-left" onClick={() => setExplain(true)}>
+          <span className="text-sm opacity-80">Available to Spend · tap for details</span>
+          <Money value={spend.available} className="mt-1 block text-4xl font-bold" />
+        </button>
+        <button onClick={goAccounts} className="mt-4 grid w-full grid-cols-2 gap-y-2 text-left text-sm">
+          <span><span className="block opacity-80">Cash and bank</span><Money value={t.cash} className="font-semibold" /></span>
+          <span><span className="block opacity-80">Set aside</span><Money value={spend.setAside} className="font-semibold" /></span>
           <span><span className="block opacity-80">Investments</span><Money value={t.investments} className="font-semibold" /></span>
           <span><span className="block opacity-80">Total assets</span><Money value={t.assets} className="font-semibold" /></span>
           <span><span className="block opacity-80">Liabilities</span><Money value={t.liabilities} className="font-semibold" /></span>
-        </span>
+          <span><span className="block opacity-80">Net worth</span><Money value={t.netWorth} className="font-semibold" /></span>
+        </button>
         <span className="mt-3 block text-xs opacity-80">Credit cards and loans aren't tracked yet, so they are not subtracted.</span>
-      </button>
+      </div>
+      {explain && (
+        <Sheet title="Available to Spend" onClose={() => setExplain(false)}>
+          <div className="card space-y-2">
+            {([['Cash and bank balances', spend.cash], ['Set aside in goals and funds', -spend.setAside], ['Bills still due this month', -spend.bills],
+              ['Investment transfers still due', -spend.investing], ['Planned contributions not yet made', -spend.planned]] as const).map(([label, v]) => (
+              <p key={label} className="flex justify-between gap-2"><span>{label}</span><Money value={v} /></p>
+            ))}
+            <p className="flex justify-between gap-2 border-t border-line pt-2 font-semibold"><span>Available to Spend</span><Money value={spend.available} /></p>
+          </div>
+          <p className="mt-3 text-sm text-muted">Budgets are limits, so they aren't subtracted. Credit card bills aren't included yet.</p>
+        </Sheet>
+      )}
 
       <MonthSwitcher month={month} onChange={setMonth} />
       <section className="grid grid-cols-2 gap-3">
@@ -62,7 +93,46 @@ export function Home({ data, hidden, toggleHidden, openTx, goAccounts, goActivit
         <div className="card"><p className="text-sm text-muted">Expenses</p><Money value={s.expense} className="text-lg font-semibold" /></div>
         <div className="card"><p className="text-sm text-muted">Cash flow</p><Money value={s.cashFlow} sign className={`text-lg font-semibold ${s.cashFlow < 0 ? 'text-neg' : ''}`} /></div>
         <div className="card"><p className="text-sm text-muted">Savings rate</p><span className="text-lg font-semibold">{s.savingsRate === null ? '—' : `${s.savingsRate}%`}</span></div>
+        <div className="card"><p className="text-sm text-muted">Put into savings</p><Money value={savingsContributions(data, month)} className="text-lg font-semibold" /></div>
+        <div className="card"><p className="text-sm text-muted">Invested</p><Money value={investmentContributions(data, month)} className="text-lg font-semibold" /></div>
       </section>
+
+      <section className="card">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold">Budgets</h2>
+          <button className="min-h-11 text-sm text-accent" onClick={goBudgets}>{budgets.length ? 'See all' : 'Set budgets'}</button>
+        </div>
+        {budgets.map(({ c, l }) => (
+          <button key={c.id} className="block w-full py-2 text-left" onClick={goBudgets}>
+            <span className="flex justify-between gap-2"><span>{c.name}</span><span className="text-sm text-muted">{l.percent}%</span></span>
+            <Bar percent={l.percent} warn={alertLevel(l, thresholds) !== null} />
+            <span className="flex justify-between gap-2 text-sm text-muted">
+              <span><Money value={l.spent} /> of <Money value={l.budget + l.carried} /></span>
+              <span>{l.remaining < 0 ? 'Over ' : 'Left '}<Money value={Math.abs(l.remaining)} /></span>
+            </span>
+          </button>
+        ))}
+      </section>
+
+      {upcoming}
+
+      {!!funds.length && (
+        <section className="card">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Goals and funds</h2>
+            <button className="min-h-11 text-sm text-accent" onClick={goGoals}>See all</button>
+          </div>
+          {funds.slice(0, 4).map((f) => {
+            const pct = Math.floor((Math.max(0, fundBalance(data, f.id)) * 100) / f.target_amount)
+            return (
+              <button key={f.id} className="block w-full py-2 text-left" onClick={goGoals}>
+                <span className="flex justify-between gap-2"><span className="truncate">{f.name}</span><span className="text-sm text-muted">{pct}%</span></span>
+                <Bar percent={pct} />
+              </button>
+            )
+          })}
+        </section>
+      )}
 
       <section className="card">
         <h2 className="mb-1 font-semibold">Where it went</h2>

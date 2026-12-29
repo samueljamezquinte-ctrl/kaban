@@ -11,7 +11,7 @@ const acct = (id: string, opening: number, type: Account['type'] = 'savings'): A
   ({ id, name: id, institution: '', type, opening_balance: opening, owner_label: '', color: '', archived: false })
 const tx = (o: Partial<Transaction>): Transaction => ({
   id: Math.random().toString(), type: 'expense', amount: 100, date: '2026-12-10', time: '12:00', account_id: 'a',
-  to_account_id: null, category_id: null, merchant: '', payment_method: '', description: '', notes: '', tags: [], ...o,
+  to_account_id: null, category_id: null, merchant: '', payment_method: '', description: '', notes: '', tags: [], fund_id: null, fund_withdraw: false, ...o,
 })
 const accounts = [acct('a', 1_000_000), acct('b', 500_000, 'ewallet')]
 const bal = (txs: Transaction[]) => Object.fromEntries(balances(accounts, txs))

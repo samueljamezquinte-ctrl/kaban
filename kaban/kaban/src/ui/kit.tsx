@@ -79,3 +79,33 @@ export function TxRow({ tx, data, onClick, perspective }:
     </button>
   )
 }
+
+export function Bar({ percent, warn }: { percent: number; warn?: boolean }) {
+  return (
+    <span role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-1 block h-2 rounded-full bg-soft">
+      <span className={`block h-full rounded-full ${warn ? 'bg-neg' : 'bg-accent'}`} style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} />
+    </span>
+  )
+}
+
+/** Runs a save and shows why if it fails. */
+export function useSave() {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run(work: () => Promise<unknown>, done?: () => void) {
+    setBusy(true)
+    setError('')
+    try { await work(); setBusy(false); done?.() }
+    catch (e) { setError(`Not saved. ${(e as Error).message}`); setBusy(false) }
+  }
+  return { error, setError, busy, run }
+}
+
+export function ScreenHeader({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <header className="flex items-center gap-1">
+      <button className="icon-btn" onClick={onBack} aria-label="Back"><ChevronLeft /></button>
+      <h1 className="text-2xl font-bold">{title}</h1>
+    </header>
+  )
+}

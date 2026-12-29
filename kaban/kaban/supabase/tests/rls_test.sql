@@ -51,3 +51,20 @@ select expect((select name from accounts where id = '10000000-0000-0000-0000-000
 reset role;
 set role anon;
 select expect_fail('select * from transactions', 'signed-out visitors have no access');
+
+-- Phase 2
+reset role; set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000a';
+insert into funds (id, household_id, kind, name, target_amount, account_id)
+  select '30000000-0000-0000-0000-000000000001', household_id, 'goal', 'G', 1000, '10000000-0000-0000-0000-000000000001' from ids where user_id = auth.uid();
+insert into fund_entries (household_id, fund_id, amount, date)
+  select household_id, '30000000-0000-0000-0000-000000000001', 500, '2026-12-01' from ids where user_id = auth.uid();
+insert into transactions (household_id, type, amount, date, account_id, to_account_id, fund_id)
+  select household_id, 'transfer', 5, '2026-12-01', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001' from ids where user_id = auth.uid();
+select expect_fail($q$ update transactions set fund_id = '30000000-0000-0000-0000-000000000001', type = 'income', to_account_id = null where type = 'transfer' $q$, 'income cannot be tied to a fund');
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+select expect((select count(*) from funds) + (select count(*) from fund_entries) = 0, 'other user sees no funds');
+select expect_fail($q$ insert into fund_entries (household_id, fund_id, amount, date)
+  select household_id, '30000000-0000-0000-0000-000000000001', 1, '2026-12-01' from ids where user_id = auth.uid() $q$, 'cannot add to another household''s fund');
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+delete from funds;
+select expect((select count(*) from fund_entries) = 0 and (select count(*) from transactions where type = 'transfer' and fund_id is null) = 1, 'deleting a fund keeps the transfer');

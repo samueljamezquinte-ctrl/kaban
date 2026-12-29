@@ -1,4 +1,4 @@
-import type { Account, Category, Data, Transaction } from '../lib/types'
+import type { Account, Budget, Category, Data, Fund, FundEntry, Recurring, Transaction } from '../lib/types'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './defaults'
 import { manilaNow, shiftMonth } from '../lib/dates'
 
@@ -35,7 +35,7 @@ export function sampleData(): Data {
     transactions.push({
       id: crypto.randomUUID(), type, amount, date, time: '12:00', account_id: from.id,
       to_account_id: to?.id ?? null, category_id: category ? id[category] : null,
-      merchant, payment_method: '', description: '', notes: '', tags: [],
+      merchant, payment_method: '', description: '', notes: '', tags: [], fund_id: null, fund_withdraw: false,
     })
   }
   for (const m of [shiftMonth(thisMonth, -1), thisMonth]) {
@@ -50,5 +50,24 @@ export function sampleData(): Data {
     tx(m, 15, 'transfer', 500000, payroll, '', null, fund)
     tx(m, 20, 'expense', 180000, wallet, 'Gym', 'Gym')
   }
-  return { accounts: [payroll, wallet, cash, fund], categories, transactions }
+  const emergency: Fund = { id: crypto.randomUUID(), kind: 'goal', name: 'Emergency fund', target_amount: 15000000,
+    target_date: null, monthly_contribution: 500000, account_id: payroll.id, status: 'active' }
+  const insurance: Fund = { id: crypto.randomUUID(), kind: 'sinking', name: 'Annual insurance', target_amount: 2400000,
+    target_date: `${shiftMonth(thisMonth, 8)}-01`, monthly_contribution: 200000, account_id: payroll.id, status: 'active' }
+  const entry = (f: Fund, amount: number): FundEntry =>
+    ({ id: crypto.randomUUID(), fund_id: f.id, amount, date: `${shiftMonth(thisMonth, -1)}-15`, note: 'Starting amount' })
+  const budget = (name: string, amount: number): Budget => ({ id: crypto.randomUUID(), category_id: id[name],
+    period: 'monthly', start_date: `${shiftMonth(thisMonth, -1)}-01`, amount, recurring: true, rollover: false })
+  const nextMonth = shiftMonth(thisMonth, 1)
+  const repeat = (merchant: string, category: string, amount: number, day: string): Recurring => ({
+    id: crypto.randomUUID(), type: 'expense', amount, account_id: payroll.id, to_account_id: null, category_id: id[category],
+    fund_id: null, fund_withdraw: false, merchant, frequency: 'monthly', next_date: `${nextMonth}-${day}`,
+    anchor_day: Number(day), active: true,
+  })
+  return {
+    accounts: [payroll, wallet, cash, fund], categories, transactions,
+    funds: [emergency, insurance], fund_entries: [entry(emergency, 3000000), entry(insurance, 800000)],
+    budgets: [budget('Household', 2500000), budget('Lifestyle', 600000), budget('Transportation', 300000)],
+    recurring: [repeat('Landlord', 'Rent', 1500000, '02'), repeat('Internet provider', 'Internet', 169900, '10')],
+  }
 }
